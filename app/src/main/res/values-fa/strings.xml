@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SRT MAKER</string>
+
+    <!-- Common -->
+    <string name="action_cancel">انصراف</string>
+    <string name="action_confirm">تأیید</string>
+    <string name="action_save">ذخیره</string>
+    <string name="action_close">بستن</string>
+    <string name="action_retry">تلاش مجدد</string>
+    <string name="action_resume">ادامه</string>
+    <string name="action_pause">توقف</string>
+    <string name="action_delete">حذف</string>
+    <string name="action_rename">تغییر نام</string>
+    <string name="action_open">باز کردن</string>
+    <string name="action_share">اشتراک‌گذاری</string>
+    <string name="action_export">خروجی</string>
+    <string name="action_continue">ادامه</string>
+    <string name="action_back">بازگشت</string>
+    <string name="action_yes">بله</string>
+    <string name="action_no">خیر</string>
+
+    <!-- Home -->
+    <string name="cd_info_button">تنظیمات</string>
+    <string name="cd_api_key_button">تنظیمات کلید API و مدل‌ها</string>
+    <string name="api_status_red">تنظیم نشده</string>
+    <string name="api_status_yellow">نیاز به انتخاب مدل</string>
+    <string name="api_status_green">آماده</string>
+    <string name="home_import_title">انتخاب ویدیو</string>
+    <string name="home_import_subtitle">صدا به‌صورت محلی روی گوشی شما استخراج می‌شود. ویدیوی اصلی هرگز آپلود نمی‌شود.</string>
+    <string name="home_import_hint">MP4 · MKV · MOV · WEBM</string>
+    <string name="home_import_pick_button">انتخاب ویدیو</string>
+    <string name="home_import_needs_key">پیش از رونویسی، کلید Gemini API و مدل‌ها را تنظیم کنید.</string>
+    <string name="home_import_locked_title">انتخاب ویدیو قفل است</string>
+    <string name="home_import_locked_body">برای باز شدن این بخش، ابتدا کلید Gemini API را از آیکون کلید در بالا وارد و تأیید کنید.</string>
+    <string name="home_active_operations">عملیات‌های فعال</string>
+    <string name="home_previous_projects">پروژه‌های قبلی</string>
+    <string name="home_empty_projects_title">هنوز پروژه‌ای وجود ندارد</string>
+    <string name="home_empty_projects_subtitle">یک ویدیو در بالا انتخاب کنید تا صدای آن به‌صورت محلی استخراج شده و زیرنویس UTF-8 SRT ساخته شود.</string>
+    <string name="home_folder_banner_title">انتخاب پوشه کاری</string>
+    <string name="home_folder_banner_body">یک پوشه قابل مشاهده (پیشنهاد: Documents/SRT MAKER) برای ذخیره فایل‌های SRT و پروژه‌ها انتخاب یا ایجاد کنید.</string>
+    <string name="home_folder_pick_button">انتخاب پوشه</string>
+    <string name="home_folder_access_lost">دسترسی به پوشه SRT MAKER قطع شد. لطفاً برای ذخیره فایل‌ها دوباره آن را انتخاب کنید.</string>
+    <string name="home_chunk_progress">%1$d / %2$d بخش</string>
+    <string name="home_batch_progress">%1$d / %2$d دسته</string>
+
+    <!-- Settings Panel -->
+    <string name="info_title">تنظیمات</string>
+    <string name="info_app_name_label">نام برنامه</string>
+    <string name="info_version_label">نسخه</string>
+    <string name="info_build_label">کد ساخت</string>
+    <string name="info_language_label">زبان</string>
+    <string name="info_workspace_label">پوشه ذخیره‌سازی</string>
+    <string name="info_workspace_not_selected">انتخاب نشده</string>
+    <string name="info_change_folder">تغییر پوشه</string>
+    <string name="info_privacy_note">استخراج صدا روی همین دستگاه انجام می‌شود. فقط بخش‌های صوتی استخراج‌شده به ارائه‌دهنده تنظیم‌شده ارسال می‌شوند. ویدیوی اصلی هرگز تغییر یا آپلود نمی‌شود.</string>
+    <string name="language_english">English</string>
+    <string name="language_persian">فارسی</string>
+    <string name="info_palette_label">پالت رنگ</string>
+    <string name="palette_dark_blue_blue">آبی تیره و آبی</string>
+    <string name="palette_purple_orange">بنفش و نارنجی</string>
+    <string name="palette_red_black">قرمز و مشکی</string>
+    <string name="palette_green_yellow">سبز و زرد</string>
+    <string name="palette_white_gray">سفید و خاکستری</string>
+    <string name="info_project_by_nine">SRT Maker, a project by Nine</string>
+    <string name="info_made_with_love">Made with ❤️ for you</string>
+
+    <!-- API Key & Model Panel -->
+    <string name="api_panel_title">کلید API و مدل‌ها</string>
+    <string name="api_key_label">کلید Gemini API</string>
+    <string name="api_key_placeholder">کلید Gemini API خود را وارد کنید</string>
+    <string name="cd_toggle_key_visibility">نمایش یا مخفی کردن کلید API</string>
+    <string name="api_find_models">یافتن مدل‌ها</string>
+    <string name="api_finding_models">در حال یافتن مدل‌ها…</string>
+    <string name="api_models_section_title">انتخاب مدل</string>
+    <string name="api_transcription_model">مدل رونویسی (صدا به متن)</string>
+    <string name="api_translation_model">مدل ترجمه</string>
+    <string name="api_select_model">یک مدل انتخاب کنید</string>
+    <string name="api_save_settings">ذخیره</string>
+    <string name="api_saving">در حال بررسی و ذخیره…</string>
+    <string name="api_models_found_count">%1$d مدل سازگار یافت شد</string>
+    <string name="api_saved_success">کلید API با رمزنگاری ذخیره و تنظیمات تأیید شد.</string>
+    <string name="api_error_empty_key">لطفاً یک کلید Gemini API معتبر وارد کنید.</string>
+    <string name="api_error_no_models">هیچ مدل سازگار generateContent برای این کلید برگردانده نشد.</string>
+    <string name="api_error_select_both">لطفاً هر دو مدل رونویسی و ترجمه را انتخاب کنید.</string>
+    <string name="api_error_network">اینترنت در دسترس نیست. اتصال خود را بررسی کنید.</string>
+    <string name="api_error_invalid_key">کلید API رد شد یا دسترسی لازم را ندارد.</string>
+    <string name="api_error_rate_limit">محدودیت نرخ درخواست. کمی صبر کرده و دوباره تلاش کنید.</string>
+    <string name="api_error_generic">ارتباط با ارائه‌دهنده برقرار نشد: %1$s</string>
+    <string name="api_security_note">کلید شما با Android Keystore روی دستگاه رمزنگاری می‌شود و هرگز ثبت (لاگ) نمی‌شود.</string>
+    <string name="api_clear_key">حذف کلید ذخیره‌شده</string>
+    <string name="api_key_cleared">کلید ذخیره‌شده حذف شد.</string>
+
+    <!-- First-run folder setup -->
+    <string name="onboarding_title">انتخاب پوشه SRT MAKER</string>
+    <string name="onboarding_body">برنامه SRT MAKER همه زیرنویس‌های ساخته‌شده را داخل یک پوشه قابل مشاهده به انتخاب شما (پیشنهاد: Documents/SRT MAKER) ذخیره می‌کند.\n\nویدیوهای اصلی شما هرگز جابه‌جا، تغییر یا آپلود نمی‌شوند.</string>
+    <string name="onboarding_select_button">انتخاب پوشه</string>
+    <string name="onboarding_skip_private">استفاده موقت از فضای برنامه</string>
+
+    <!-- Task states -->
+    <string name="state_queued">در صف</string>
+    <string name="state_extracting">در حال استخراج محلی صدا</string>
+    <string name="state_chunking">آماده‌سازی بخش‌های صوتی</string>
+    <string name="state_transcribing">در حال رونویسی صدا</string>
+    <string name="state_merging">در حال ادغام متن</string>
+    <string name="state_validating">در حال اعتبارسنجی SRT</string>
+    <string name="state_saving_original_srt">در حال ذخیره SRT اصلی</string>
+    <string name="state_awaiting_translation_choice">آماده برای ترجمه</string>
+    <string name="state_selecting_languages">انتخاب زبان‌ها</string>
+    <string name="state_translating">در حال ترجمه زیرنویس</string>
+    <string name="state_saving_translation">در حال ذخیره ترجمه</string>
+    <string name="state_completed">تکمیل شده</string>
+    <string name="state_paused">متوقف شده</string>
+    <string name="state_retryable_failure">خطای قابل تلاش مجدد</string>
+    <string name="state_cancelled">لغو شده</string>
+
+    <!-- Chunk states -->
+    <string name="chunk_waiting">در انتظار</string>
+    <string name="chunk_uploading">ارسال صدا</string>
+    <string name="chunk_processing">در حال پردازش</string>
+    <string name="chunk_completed">انجام شد</string>
+    <string name="chunk_retrying">تلاش مجدد</string>
+    <string name="chunk_paused">متوقف</string>
+    <string name="chunk_failed">ناموفق</string>
+    <string name="chunk_label">بخش %1$d</string>
+
+    <!-- Extraction & Transcription screen -->
+    <string name="workflow_local_badge">محلی روی دستگاه</string>
+    <string name="workflow_extraction_title">در حال استخراج صدای ویدیو</string>
+    <string name="workflow_extraction_subtitle">فقط جریان صوتی به‌صورت مستقیم روی گوشی خوانده می‌شود. ویدیوی اصلی بدون تغییر باقی می‌ماند.</string>
+    <string name="workflow_privacy_active">فقط بخش‌های صوتی استخراج‌شده برای رونویسی به %1$s ارسال می‌شوند.</string>
+    <string name="workflow_audio_chunks_title">بخش‌های صوتی</string>
+    <string name="workflow_cues_count">%1$d خط زیرنویس</string>
+    <string name="workflow_cancel_confirm_title">لغو عملیات؟</string>
+    <string name="workflow_cancel_confirm_body">این کار پردازش را متوقف کرده و فایل‌های صوتی موقت این پروژه را حذف می‌کند. ویدیوی اصلی شما دست‌نخورده می‌ماند.</string>
+    <string name="workflow_no_audio_track">این ویدیو دارای جریان صوتی قابل خواندن نیست.</string>
+    <string name="workflow_unsupported_codec">کدک صوتی این ویدیو روی این دستگاه پشتیبانی نمی‌شود.</string>
+    <string name="workflow_extraction_failed">استخراج صدا ناموفق بود: %1$s</string>
+    <string name="workflow_chunk_timing_note">زمان‌بندی در سطح جمله، هم‌تراز با زمان اصلی ویدیو</string>
+
+    <!-- Completion & Translation Prompt -->
+    <string name="complete_title">فایل SRT اصلی ذخیره و تأیید شد</string>
+    <string name="complete_subtitle">فایل‌های صوتی موقت با ایمنی پاک‌سازی شدند.</string>
+    <string name="complete_file_label">فایل</string>
+    <string name="complete_cues_label">تعداد خطوط</string>
+    <string name="complete_detected_lang_label">زبان تشخیص‌داده‌شده</string>
+    <string name="complete_unknown_lang">اصلی</string>
+    <string name="complete_translate_prompt_title">آیا می‌خواهید زیرنویس ترجمه شود؟</string>
+    <string name="complete_translate_prompt_body">در ترجمه فقط متن زیرنویس در دسته‌های کوچک ارسال می‌شود و شناسه، ترتیب و زمان دقیق هر خط حفظ می‌گردد.</string>
+    <string name="complete_view_srt">مشاهده SRT اصلی</string>
+
+    <!-- Language Selection -->
+    <string name="translate_select_title">انتخاب زبان‌های مقصد</string>
+    <string name="translate_select_subtitle">برای هر زبان انتخاب‌شده یک فایل UTF-8 SRT مستقل ساخته می‌شود.</string>
+    <string name="translate_best_effort_note">پشتیبانی زبان‌ها بر اساس توان مدل Gemini انتخاب‌شده انجام می‌شود.</string>
+    <string name="translate_source_badge">زبان مبدأ</string>
+    <string name="translate_start_button">شروع ترجمه (%1$d)</string>
+    <string name="translate_start_button_empty">حداقل یک زبان انتخاب کنید</string>
+
+    <!-- Translation Progress -->
+    <string name="translate_progress_title">در حال ترجمه زیرنویس</string>
+    <string name="translate_progress_subtitle">شناسه، ترتیب و زمان‌بندی اصلی هر خط دقیقاً حفظ می‌شود.</string>
+    <string name="translate_batch_label">دسته %1$d</string>
+    <string name="translate_done_button">باز کردن پروژه</string>
+    <string name="translate_language_failed">ترجمه این زبان ناموفق بود. سایر فایل‌های ذخیره‌شده دست‌نخورده باقی می‌مانند.</string>
+
+    <!-- Project Details & Editor -->
+    <string name="project_details_title">جزئیات پروژه</string>
+    <string name="project_original_track">اصلی</string>
+    <string name="project_add_translation">ترجمه</string>
+    <string name="project_source_label">ویدیوی مبدأ</string>
+    <string name="project_size_label">حجم</string>
+    <string name="project_duration_label">مدت</string>
+    <string name="project_updated_label">به‌روزرسانی</string>
+    <string name="project_no_cues">هنوز خط زیرنویسی در دسترس نیست.</string>
+    <string name="editor_cue_title">ویرایش خط #%1$d</string>
+    <string name="editor_start_label">شروع (HH:MM:SS,mmm)</string>
+    <string name="editor_end_label">پایان (HH:MM:SS,mmm)</string>
+    <string name="editor_text_label">متن زیرنویس</string>
+    <string name="editor_invalid_timestamp">زمان نامعتبر. از قالب HH:MM:SS,mmm استفاده کنید.</string>
+    <string name="editor_end_before_start">زمان پایان باید پس از زمان شروع باشد.</string>
+    <string name="editor_saved">فایل زیرنویس ذخیره و تأیید شد.</string>
+    <string name="editor_unsaved_hint">ویرایش فقط روی زبان فعال ذخیره می‌شود و سایر زبان‌ها تغییر نمی‌کنند.</string>
+    <string name="project_exported">فایل SRT با موفقیت خروجی گرفته شد.</string>
+    <string name="project_share_chooser">اشتراک‌گذاری فایل SRT</string>
+
+    <!-- Rename & Delete dialogs -->
+    <string name="dialog_rename_title">تغییر نام پروژه</string>
+    <string name="dialog_rename_label">نام پروژه</string>
+    <string name="dialog_rename_error_empty">نام پروژه نمی‌تواند خالی باشد.</string>
+    <string name="dialog_delete_title">حذف پروژه؟</string>
+    <string name="dialog_delete_body">اطلاعات پروژه، فایل‌های SRT ساخته‌شده و فایل‌های صوتی موقت برای «%1$s» به‌طور کامل حذف می‌شوند.\n\nویدیوی اصلی شما حذف یا تغییر داده نمی‌شود.</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_name">پردازش زیرنویس</string>
+    <string name="notification_channel_desc">نمایش پیشرفت هنگام استخراج صدا، رونویسی یا ترجمه زیرنویس‌ها.</string>
+    <string name="notification_title_active">SRT MAKER در حال پردازش است</string>
+</resources>

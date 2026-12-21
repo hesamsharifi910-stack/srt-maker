@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SRT MAKER</string>
+
+    <!-- Common -->
+    <string name="action_cancel">Cancel</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_save">Save</string>
+    <string name="action_close">Close</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_open">Open</string>
+    <string name="action_share">Share</string>
+    <string name="action_export">Export</string>
+    <string name="action_continue">Continue</string>
+    <string name="action_back">Back</string>
+    <string name="action_yes">Yes</string>
+    <string name="action_no">No</string>
+
+    <!-- Home -->
+    <string name="cd_info_button">Settings</string>
+    <string name="cd_api_key_button">API key and model settings</string>
+    <string name="api_status_red">Not configured</string>
+    <string name="api_status_yellow">Models needed</string>
+    <string name="api_status_green">Ready</string>
+    <string name="home_import_title">Select Video</string>
+    <string name="home_import_subtitle">Audio is extracted locally on your device. Your original video is never uploaded.</string>
+    <string name="home_import_hint">MP4 · MKV · MOV · WEBM</string>
+    <string name="home_import_pick_button">Choose Video</string>
+    <string name="home_import_needs_key">Configure your Gemini API key and models before transcribing.</string>
+    <string name="home_import_locked_title">Import Locked</string>
+    <string name="home_import_locked_body">Enter and verify your Gemini API key using the key icon at the top right to unlock video selection.</string>
+    <string name="home_active_operations">Active Operations</string>
+    <string name="home_previous_projects">Previous Projects</string>
+    <string name="home_empty_projects_title">No projects yet</string>
+    <string name="home_empty_projects_subtitle">Choose a video above to extract its audio locally and create validated UTF-8 SRT subtitles.</string>
+    <string name="home_folder_banner_title">Choose Workspace Folder</string>
+    <string name="home_folder_banner_body">Select or create a visible folder (recommended: Documents/SRT MAKER) where your SRT files and project data will be saved.</string>
+    <string name="home_folder_pick_button">Select Folder</string>
+    <string name="home_folder_access_lost">Access to the selected SRT MAKER folder was lost. Please select it again to continue saving files.</string>
+    <string name="home_chunk_progress">%1$d / %2$d chunks</string>
+    <string name="home_batch_progress">%1$d / %2$d batches</string>
+
+    <!-- Settings Panel -->
+    <string name="info_title">Settings</string>
+    <string name="info_app_name_label">App Name</string>
+    <string name="info_version_label">Version</string>
+    <string name="info_build_label">Build Code</string>
+    <string name="info_language_label">Language</string>
+    <string name="info_workspace_label">Storage Folder</string>
+    <string name="info_workspace_not_selected">Not selected</string>
+    <string name="info_change_folder">Change Folder</string>
+    <string name="info_privacy_note">Video-to-audio extraction runs locally on this device. Only extracted audio chunks are sent to your configured provider. Original videos are never modified or uploaded.</string>
+    <string name="language_english">English</string>
+    <string name="language_persian">فارسی</string>
+    <string name="info_palette_label">Color Palette</string>
+    <string name="palette_dark_blue_blue">Dark Blue &amp; Blue</string>
+    <string name="palette_purple_orange">Purple &amp; Orange</string>
+    <string name="palette_red_black">Red &amp; Black</string>
+    <string name="palette_green_yellow">Green &amp; Yellow</string>
+    <string name="palette_white_gray">White &amp; Gray</string>
+    <string name="info_project_by_nine">SRT Maker, a project by Nine</string>
+    <string name="info_made_with_love">Made with ❤️ for you</string>
+
+    <!-- API Key & Model Panel -->
+    <string name="api_panel_title">API Key &amp; Models</string>
+    <string name="api_key_label">Gemini API Key</string>
+    <string name="api_key_placeholder">Paste your Gemini API key</string>
+    <string name="cd_toggle_key_visibility">Toggle API key visibility</string>
+    <string name="api_find_models">Find Models</string>
+    <string name="api_finding_models">Discovering models…</string>
+    <string name="api_models_section_title">Model Selection</string>
+    <string name="api_transcription_model">Transcription Model</string>
+    <string name="api_translation_model">Translation Model</string>
+    <string name="api_select_model">Select a model</string>
+    <string name="api_save_settings">Save</string>
+    <string name="api_saving">Verifying &amp; saving…</string>
+    <string name="api_models_found_count">%1$d compatible models found</string>
+    <string name="api_saved_success">API key encrypted and settings verified.</string>
+    <string name="api_error_empty_key">Please enter a valid Gemini API key.</string>
+    <string name="api_error_no_models">No compatible generateContent models were returned for this key.</string>
+    <string name="api_error_select_both">Please select both a transcription and a translation model.</string>
+    <string name="api_error_network">Network unavailable. Check your connection and try again.</string>
+    <string name="api_error_invalid_key">API key was rejected or lacks permission.</string>
+    <string name="api_error_rate_limit">Rate limit reached. Wait briefly and retry.</string>
+    <string name="api_error_generic">Could not reach provider: %1$s</string>
+    <string name="api_security_note">Your key is encrypted with Android Keystore on this device and never logged. Avoid sharing APKs containing personal keys.</string>
+    <string name="api_clear_key">Remove Saved Key</string>
+    <string name="api_key_cleared">Saved API key removed.</string>
+
+    <!-- First-run folder setup -->
+    <string name="onboarding_title">Choose SRT MAKER Folder</string>
+    <string name="onboarding_body">SRT MAKER saves all generated subtitle files inside a visible folder you control—suggested location: Documents/SRT MAKER.\n\nYour original videos are never moved, modified, or uploaded.</string>
+    <string name="onboarding_select_button">Choose Folder</string>
+    <string name="onboarding_skip_private">Use App Storage For Now</string>
+
+    <!-- Task states -->
+    <string name="state_queued">Queued</string>
+    <string name="state_extracting">Extracting audio locally</string>
+    <string name="state_chunking">Preparing audio chunks</string>
+    <string name="state_transcribing">Transcribing audio</string>
+    <string name="state_merging">Merging transcript</string>
+    <string name="state_validating">Validating SRT</string>
+    <string name="state_saving_original_srt">Saving original SRT</string>
+    <string name="state_awaiting_translation_choice">Ready for translation</string>
+    <string name="state_selecting_languages">Selecting languages</string>
+    <string name="state_translating">Translating subtitles</string>
+    <string name="state_saving_translation">Saving translation</string>
+    <string name="state_completed">Completed</string>
+    <string name="state_paused">Paused</string>
+    <string name="state_retryable_failure">Retryable error</string>
+    <string name="state_cancelled">Cancelled</string>
+
+    <!-- Chunk states -->
+    <string name="chunk_waiting">Waiting</string>
+    <string name="chunk_uploading">Sending audio</string>
+    <string name="chunk_processing">Processing</string>
+    <string name="chunk_completed">Done</string>
+    <string name="chunk_retrying">Retrying</string>
+    <string name="chunk_paused">Paused</string>
+    <string name="chunk_failed">Failed</string>
+    <string name="chunk_label">Chunk %1$d</string>
+
+    <!-- Extraction & Transcription screen -->
+    <string name="workflow_local_badge">LOCAL ON-DEVICE</string>
+    <string name="workflow_extraction_title">Extracting Audio Track</string>
+    <string name="workflow_extraction_subtitle">Reading only the audio stream directly on your phone. Your video file stays untouched and never leaves this device.</string>
+    <string name="workflow_privacy_active">Only extracted audio chunks are sent to %1$s for transcription.</string>
+    <string name="workflow_audio_chunks_title">Audio Chunks</string>
+    <string name="workflow_cues_count">%1$d cues</string>
+    <string name="workflow_cancel_confirm_title">Cancel Operation?</string>
+    <string name="workflow_cancel_confirm_body">This will stop processing and remove temporary extracted audio files for this job. Your original video file will not be affected.</string>
+    <string name="workflow_no_audio_track">This video does not contain a readable audio track.</string>
+    <string name="workflow_unsupported_codec">The audio codec in this video is not supported by this device.</string>
+    <string name="workflow_extraction_failed">Audio extraction failed: %1$s</string>
+    <string name="workflow_chunk_timing_note">Segment-level timestamps aligned to original timeline</string>
+
+    <!-- Completion & Translation Prompt -->
+    <string name="complete_title">Original SRT Saved &amp; Validated</string>
+    <string name="complete_subtitle">Temporary extracted audio files have been safely cleared.</string>
+    <string name="complete_file_label">File</string>
+    <string name="complete_cues_label">Subtitle Cues</string>
+    <string name="complete_detected_lang_label">Detected Language</string>
+    <string name="complete_unknown_lang">Original</string>
+    <string name="complete_translate_prompt_title">Translate these subtitles?</string>
+    <string name="complete_translate_prompt_body">Translation sends only subtitle text in batches and preserves every cue ID, sequence, and exact timestamp.</string>
+    <string name="complete_view_srt">View Original SRT</string>
+
+    <!-- Language Selection -->
+    <string name="translate_select_title">Choose Target Languages</string>
+    <string name="translate_select_subtitle">Each selected language creates a separate, independent UTF-8 SRT file.</string>
+    <string name="translate_best_effort_note">Language support is best-effort based on your selected Gemini model.</string>
+    <string name="translate_source_badge">Source</string>
+    <string name="translate_start_button">Start Translation (%1$d)</string>
+    <string name="translate_start_button_empty">Select at least one language</string>
+
+    <!-- Translation Progress -->
+    <string name="translate_progress_title">Translating Subtitles</string>
+    <string name="translate_progress_subtitle">Cue IDs, ordering, and original timestamps are strictly preserved.</string>
+    <string name="translate_batch_label">Batch %1$d</string>
+    <string name="translate_done_button">Open Project</string>
+    <string name="translate_language_failed">Translation failed for this language. Other saved files are unaffected.</string>
+
+    <!-- Project Details & Editor -->
+    <string name="project_details_title">Project Details</string>
+    <string name="project_original_track">Original</string>
+    <string name="project_add_translation">Translate</string>
+    <string name="project_source_label">Source Video</string>
+    <string name="project_size_label">Size</string>
+    <string name="project_duration_label">Duration</string>
+    <string name="project_updated_label">Updated</string>
+    <string name="project_no_cues">No subtitle cues available yet.</string>
+    <string name="editor_cue_title">Edit Cue #%1$d</string>
+    <string name="editor_start_label">Start (HH:MM:SS,mmm)</string>
+    <string name="editor_end_label">End (HH:MM:SS,mmm)</string>
+    <string name="editor_text_label">Subtitle Text</string>
+    <string name="editor_invalid_timestamp">Invalid timestamp. Use HH:MM:SS,mmm format.</string>
+    <string name="editor_end_before_start">End time must be after start time.</string>
+    <string name="editor_saved">Subtitle track saved and validated.</string>
+    <string name="editor_unsaved_hint">Edits save only to the active track and never alter other languages.</string>
+    <string name="project_exported">SRT exported successfully.</string>
+    <string name="project_share_chooser">Share SRT file</string>
+
+    <!-- Rename & Delete dialogs -->
+    <string name="dialog_rename_title">Rename Project</string>
+    <string name="dialog_rename_label">Project Name</string>
+    <string name="dialog_rename_error_empty">Project name cannot be empty.</string>
+    <string name="dialog_delete_title">Delete Project?</string>
+    <string name="dialog_delete_body">This will permanently remove project metadata, generated SRT files, and any temporary audio files for \"%1$s\".\n\nYour original video will NOT be deleted or modified.</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_name">Subtitle Processing</string>
+    <string name="notification_channel_desc">Shows progress while extracting audio, transcribing, or translating subtitles.</string>
+    <string name="notification_title_active">SRT MAKER is processing</string>
+</resources>
