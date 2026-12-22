@@ -6,6 +6,8 @@ import com.hesamiq.srtmaker.core.engine.SubtitleTime
 import com.hesamiq.srtmaker.core.model.RawTranscriptSegment
 import com.hesamiq.srtmaker.core.model.TranslationCueOutput
 import java.io.IOException
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
@@ -36,6 +38,8 @@ class GeminiRestProvider(
 ) : SubtitleAiProvider {
   override val providerName: String = "Google Gemini"
   private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+
+  private data class TimedWord(val text: String, val startMs: Long, val endMs: Long)
 
   override suspend fun listAvailableModels(apiKey: String): Result<List<DiscoveredModel>> =
     withContext(Dispatchers.IO) {
@@ -198,35 +202,47 @@ class GeminiRestProvider(
             put("required", JSONArray(listOf("detected_language", "segments")))
           }
 
+        val nativeTranscriptionModel = usesNativeAudioTranscriptionConfig(request.modelId)
+        val contentParts =
+          JSONArray().put(
+            JSONObject().put(
+              "inlineData",
+              JSONObject().apply {
+                put("mimeType", request.mimeType)
+                put("data", encoded)
+              },
+            )
+          )
+        // Gemini Transcribe models expose their own timestamped ASR response. They do not
+        // accept JSON response mode/schema; configure their native transcription feature.
+        if (!nativeTranscriptionModel) {
+          contentParts.put(JSONObject().put("text", prompt))
+        }
+
+        val generationConfig =
+          JSONObject().apply {
+            if (nativeTranscriptionModel) {
+              put(
+                "audioTranscriptionConfig",
+                JSONObject().apply {
+                  put("wordTimestamp", true)
+                  put("mode", "VERBATIM")
+                },
+              )
+            } else {
+              put("temperature", 0.0)
+              put("responseMimeType", "application/json")
+              put("responseSchema", schema)
+            }
+          }
+
         val payload =
           JSONObject().apply {
             put(
               "contents",
-              JSONArray().put(
-                JSONObject().put(
-                  "parts",
-                  JSONArray()
-                    .put(
-                      JSONObject().put(
-                        "inlineData",
-                        JSONObject().apply {
-                          put("mimeType", request.mimeType)
-                          put("data", encoded)
-                        },
-                      )
-                    )
-                    .put(JSONObject().put("text", prompt)),
-                )
-              ),
+              JSONArray().put(JSONObject().put("parts", contentParts)),
             )
-            put(
-              "generationConfig",
-              JSONObject().apply {
-                put("temperature", 0.0)
-                put("responseMimeType", "application/json")
-                put("responseSchema", schema)
-              },
-            )
+            put("generationConfig", generationConfig)
           }
 
         val url =
@@ -250,15 +266,21 @@ class GeminiRestProvider(
           if (!response.isSuccessful) {
             return@withContext Result.failure(mapHttpError(response.code, body, cleanKey))
           }
-          val textJson = extractCandidateText(body)
-            ?: return@withContext Result.failure(ProviderError.MalformedOutput("Empty candidate text"))
-          val parsed = parseTranscriptionJson(textJson)
+          val parsed =
+            if (nativeTranscriptionModel) {
+              parseNativeTranscriptionResponse(body, request.chunkDurationMs)
+            } else {
+              val textJson = extractCandidateText(body)
+                ?: return@withContext Result.failure(ProviderError.MalformedOutput("Empty candidate text"))
+              parseTranscriptionJson(textJson)
+            }
+          val normalizedRawJson = serializeTranscriptionJson(parsed.first, parsed.second)
           Result.success(
             TranscriptionResponse(
               detectedLanguage = parsed.first,
               segments = parsed.second,
               requestId = reqId,
-              rawJson = textJson,
+              rawJson = normalizedRawJson,
             )
           )
         }
@@ -422,6 +444,169 @@ class GeminiRestProvider(
       )
     }
     return list to nextPageToken
+  }
+
+  /**
+   * Parses the native response format produced by Gemini Transcribe models.
+   * Their GenerateContent response uses Part.audioTranscription + WordInfo timestamps,
+   * rather than a model-generated JSON object.
+   */
+  internal fun parseNativeTranscriptionResponse(
+    responseBody: String,
+    chunkDurationMs: Long,
+  ): Pair<String?, List<RawTranscriptSegment>> {
+    val root = JSONObject(responseBody)
+    val candidates = root.optJSONArray("candidates")
+      ?: throw IllegalArgumentException("Gemini Transcribe returned no candidates")
+    if (candidates.length() == 0) {
+      throw IllegalArgumentException("Gemini Transcribe returned an empty candidate list")
+    }
+    val parts = candidates.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
+      ?: throw IllegalArgumentException("Gemini Transcribe response did not contain content parts")
+
+    val words = mutableListOf<TimedWord>()
+    val languageVotes = mutableMapOf<String, Int>()
+    for (index in 0 until parts.length()) {
+      val part = parts.optJSONObject(index) ?: continue
+      val transcription = part.optJSONObject("audioTranscription") ?: continue
+      transcription.optString("languageCode")
+        .trim()
+        .takeIf { it.isNotEmpty() && it != "null" }
+        ?.let { languageVotes[it] = (languageVotes[it] ?: 0) + 1 }
+
+      val wordArray = transcription.optJSONArray("words") ?: continue
+      for (wordIndex in 0 until wordArray.length()) {
+        val wordObject = wordArray.optJSONObject(wordIndex) ?: continue
+        val wordText = wordObject.optString("word").trim()
+        if (wordText.isEmpty() || wordText == "null") continue
+        val startMs = parseGoogleDurationMs(wordObject.optString("startOffset")) ?: continue
+        val endMs = parseGoogleDurationMs(wordObject.optString("endOffset")) ?: continue
+        val safeStart = startMs.coerceAtLeast(0L)
+        val safeEnd = endMs.coerceAtLeast(safeStart + 50L)
+        val maxEnd = if (chunkDurationMs > 0L) chunkDurationMs + 1_500L else safeEnd
+        if (safeStart <= maxEnd) {
+          words.add(TimedWord(wordText, safeStart, safeEnd.coerceAtMost(maxEnd)))
+        }
+      }
+    }
+
+    if (words.isEmpty()) {
+      throw IllegalArgumentException(
+        "Gemini Transcribe returned no word timestamps. Confirm that wordTimestamp is enabled and the model supports timestamped transcription."
+      )
+    }
+
+    val sortedWords = words.sortedWith(compareBy<TimedWord> { it.startMs }.thenBy { it.endMs })
+    val segments = groupTimestampedWords(sortedWords)
+    if (segments.isEmpty()) {
+      throw IllegalArgumentException("Gemini Transcribe returned timestamps but no usable transcript text")
+    }
+    val detectedLanguage = languageVotes.maxByOrNull { it.value }?.key
+    return detectedLanguage to segments
+  }
+
+  private fun groupTimestampedWords(words: List<TimedWord>): List<RawTranscriptSegment> {
+    val result = mutableListOf<RawTranscriptSegment>()
+    var currentText = StringBuilder()
+    var currentStartMs = 0L
+    var currentEndMs = 0L
+    var currentWordCount = 0
+
+    fun flush() {
+      val text = currentText.toString().trim()
+      if (text.isNotEmpty()) {
+        result.add(
+          RawTranscriptSegment(
+            localStartMs = currentStartMs,
+            localEndMs = currentEndMs.coerceAtLeast(currentStartMs + 100L),
+            text = text,
+          )
+        )
+      }
+      currentText = StringBuilder()
+      currentStartMs = 0L
+      currentEndMs = 0L
+      currentWordCount = 0
+    }
+
+    for (word in words) {
+      val token = word.text.trim()
+      if (token.isEmpty()) continue
+      val startsWithPunctuation =
+        token.firstOrNull()?.let {
+          it in setOf(',', '.', ';', ':', '!', '?', '؟', '،', '؛', '…', '%', ')', ']', '}', '»', '”', '’')
+        } == true
+      val candidateText =
+        if (currentText.isEmpty() || startsWithPunctuation) currentText.toString() + token
+        else currentText.toString() + " " + token
+      val gapMs = if (currentText.isEmpty()) 0L else word.startMs - currentEndMs
+      val shouldBreakBefore =
+        currentText.isNotEmpty() &&
+          (gapMs > 700L ||
+            word.endMs - currentStartMs > 5_000L ||
+            currentWordCount >= 13 ||
+            candidateText.length > 84)
+      if (shouldBreakBefore) flush()
+
+      if (currentText.isEmpty()) {
+        currentStartMs = word.startMs
+        currentText.append(token)
+      } else if (startsWithPunctuation) {
+        currentText.append(token)
+      } else {
+        currentText.append(' ').append(token)
+      }
+      currentEndMs = maxOf(currentEndMs, word.endMs)
+      currentWordCount++
+
+      val terminalCharacter = token.trimEnd('"', '\'', '»', '”', '’', ')', ']').lastOrNull()
+      val endsSentence = terminalCharacter?.let { it in setOf('.', '!', '?', '؟', '。', '…') } == true
+      if (endsSentence && word.endMs - currentStartMs >= 900L) flush()
+    }
+    flush()
+    return result
+  }
+
+  private fun parseGoogleDurationMs(raw: String): Long? {
+    val value = raw.trim()
+    if (value.isEmpty() || value == "null") return null
+    val secondsText = value.removeSuffix("s")
+    return try {
+      BigDecimal(secondsText)
+        .multiply(BigDecimal("1000"))
+        .setScale(0, RoundingMode.HALF_UP)
+        .longValueExact()
+        .takeIf { it >= 0L }
+    } catch (_: Exception) {
+      SubtitleTime.parseFlexibleTimestamp(value)
+    }
+  }
+
+  private fun serializeTranscriptionJson(
+    detectedLanguage: String?,
+    segments: List<RawTranscriptSegment>,
+  ): String =
+    JSONObject().apply {
+      put("detected_language", detectedLanguage ?: "")
+      put(
+        "segments",
+        JSONArray().apply {
+          segments.forEach { segment ->
+            put(
+              JSONObject().apply {
+                put("start_time", SubtitleTime.formatSrtMs(segment.localStartMs))
+                put("end_time", SubtitleTime.formatSrtMs(segment.localEndMs))
+                put("text", segment.text)
+              }
+            )
+          }
+        },
+      )
+    }.toString()
+
+  internal fun usesNativeAudioTranscriptionConfig(modelId: String): Boolean {
+    val normalized = modelId.substringAfterLast('/').lowercase()
+    return normalized.contains("transcribe")
   }
 
   internal fun parseTranscriptionJson(rawJson: String): Pair<String?, List<RawTranscriptSegment>> {

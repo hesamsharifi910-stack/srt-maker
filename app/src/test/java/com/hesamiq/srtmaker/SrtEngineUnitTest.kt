@@ -165,6 +165,116 @@ class SrtEngineUnitTest {
   }
 
   @Test
+  fun geminiTranscribe1_parsesNativeWordTimestampsIntoSubtitleCues() {
+    val provider = GeminiRestProvider()
+    val response =
+      """
+      {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "audioTranscription": {
+                    "text": "Hello there. How are you?",
+                    "languageCode": "en-US",
+                    "words": [
+                      {"word": "Hello", "startOffset": "0s", "endOffset": "0.5s"},
+                      {"word": "there.", "startOffset": "0.6s", "endOffset": "1.2s"},
+                      {"word": "How", "startOffset": "1.5s", "endOffset": "1.8s"},
+                      {"word": "are", "startOffset": "1.9s", "endOffset": "2.1s"},
+                      {"word": "you?", "startOffset": "2.2s", "endOffset": "2.7s"}
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+      """.trimIndent()
+
+    val (language, segments) = provider.parseNativeTranscriptionResponse(response, 3_000L)
+
+    assertEquals("en-US", language)
+    assertEquals(2, segments.size)
+    assertEquals("Hello there.", segments[0].text)
+    assertEquals(0L, segments[0].localStartMs)
+    assertEquals(1_200L, segments[0].localEndMs)
+    assertEquals("How are you?", segments[1].text)
+    assertEquals(1_500L, segments[1].localStartMs)
+    assertEquals(2_700L, segments[1].localEndMs)
+    assertTrue(provider.usesNativeAudioTranscriptionConfig("gemini-transcribe-1"))
+    assertTrue(provider.usesNativeAudioTranscriptionConfig("gemini-3.5-transcribe"))
+  }
+
+  @Test
+  fun geminiTranscribe1_requestUsesNativeTimestampConfigWithoutJsonMode() = kotlinx.coroutines.test.runTest {
+    val audio = java.io.File.createTempFile("srt-maker-audio", ".wav")
+    audio.writeBytes(byteArrayOf(1, 2, 3, 4))
+    var capturedPayload: org.json.JSONObject? = null
+    val responseBody =
+      """
+      {
+        "candidates": [{
+          "content": {"parts": [{"audioTranscription": {
+            "text": "Test speech.",
+            "languageCode": "en-US",
+            "words": [
+              {"word": "Test", "startOffset": "0s", "endOffset": "0.4s"},
+              {"word": "speech.", "startOffset": "0.5s", "endOffset": "1.1s"}
+            ]
+          }}]}
+        }]
+      }
+      """.trimIndent()
+    val fakeClient =
+      okhttp3.OkHttpClient.Builder()
+        .addInterceptor { chain ->
+          val req = chain.request()
+          val buffer = okio.Buffer()
+          req.body?.writeTo(buffer)
+          capturedPayload = org.json.JSONObject(buffer.readUtf8())
+          okhttp3.Response.Builder()
+            .request(req)
+            .protocol(okhttp3.Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body(okhttp3.ResponseBody.create(null, responseBody))
+            .build()
+        }
+        .build()
+
+    try {
+      val result =
+        GeminiRestProvider(httpClient = fakeClient).transcribeAudioChunk(
+          apiKey = "test-api-key",
+          request =
+            com.hesamiq.srtmaker.data.ai.TranscriptionRequest(
+              modelId = "gemini-transcribe-1",
+              audioFile = audio,
+              mimeType = "audio/wav",
+              chunkDurationMs = 2_000L,
+            ),
+        )
+
+      assertTrue(result.isSuccess)
+      val generationConfig = capturedPayload!!.getJSONObject("generationConfig")
+      assertTrue(generationConfig.getJSONObject("audioTranscriptionConfig").getBoolean("wordTimestamp"))
+      assertEquals("VERBATIM", generationConfig.getJSONObject("audioTranscriptionConfig").getString("mode"))
+      assertTrue(!generationConfig.has("responseMimeType"))
+      assertTrue(!generationConfig.has("responseSchema"))
+      val parts = capturedPayload!!.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
+      assertEquals(1, parts.length())
+      assertTrue(parts.getJSONObject(0).has("inlineData"))
+      assertTrue(!parts.getJSONObject(0).has("text"))
+      assertEquals("Test speech.", result.getOrThrow().segments.single().text)
+    } finally {
+      audio.delete()
+    }
+  }
+
+  @Test
   fun geminiParser_filtersModelsAndMasksSecrets() {
     val provider = GeminiRestProvider()
     val sampleJson =
