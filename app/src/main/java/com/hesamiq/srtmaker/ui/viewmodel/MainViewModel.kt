@@ -13,6 +13,7 @@ import com.hesamiq.srtmaker.core.model.SupportedLanguages
 import com.hesamiq.srtmaker.core.model.TaskState
 import com.hesamiq.srtmaker.core.model.ValidationResult
 import com.hesamiq.srtmaker.data.ai.DiscoveredModel
+import com.hesamiq.srtmaker.data.ai.GeminiRestProvider
 import com.hesamiq.srtmaker.data.ai.ProviderError
 import com.hesamiq.srtmaker.data.local.AudioChunkEntity
 import com.hesamiq.srtmaker.data.local.ProjectEntity
@@ -48,6 +49,7 @@ data class ApiPanelUiState(
   val errorMessage: String? = null,
   val successMessage: String? = null,
   val keyChangedSinceVerification: Boolean = false,
+  val lastDiscoveredKeyFingerprint: String? = null,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -167,28 +169,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           selectedTranscriptionModelId = snap.transcriptionModelId.orEmpty(),
           selectedTranslationModelId = snap.translationModelId.orEmpty(),
           modelsRevealed = existingModels.isNotEmpty(),
+          lastDiscoveredKeyFingerprint = if (snap.apiKeyVerified) snap.verifiedKeyHash else null,
         )
     }
   }
 
   fun onApiKeyChanged(newKey: String) {
+    val sanitizedNew = GeminiRestProvider.sanitizeApiKey(newKey)
     _apiPanel.update { current ->
-      val changed = newKey.trim() != current.keyInput.trim()
+      val changed = sanitizedNew != GeminiRestProvider.sanitizeApiKey(current.keyInput)
       current.copy(
         keyInput = newKey,
         errorMessage = null,
         successMessage = null,
         keyChangedSinceVerification = if (changed) true else current.keyChangedSinceVerification,
-        modelsRevealed = if (changed && newKey.isBlank()) false else current.modelsRevealed,
+        modelsRevealed = if (changed && sanitizedNew.isEmpty()) false else current.modelsRevealed,
         discoveredModels = if (changed) emptyList() else current.discoveredModels,
         selectedTranscriptionModelId = if (changed) "" else current.selectedTranscriptionModelId,
         selectedTranslationModelId = if (changed) "" else current.selectedTranslationModelId,
+        lastDiscoveredKeyFingerprint = if (changed) null else current.lastDiscoveredKeyFingerprint,
       )
     }
   }
 
   fun findModels() {
-    val key = _apiPanel.value.keyInput.trim()
+    val key = GeminiRestProvider.sanitizeApiKey(_apiPanel.value.keyInput)
     if (key.isEmpty()) {
       _apiPanel.update { it.copy(errorMessage = "Please enter a valid Gemini API key.") }
       return
@@ -196,6 +201,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch {
       _apiPanel.update {
         it.copy(
+          keyInput = key,
           isFindingModels = true,
           errorMessage = null,
           successMessage = null,
@@ -209,6 +215,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
               it.copy(
                 isFindingModels = false,
                 modelsRevealed = false,
+                lastDiscoveredKeyFingerprint = null,
                 errorMessage = "No compatible generateContent models were returned for this key.",
               )
             }
@@ -217,6 +224,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
               models.firstOrNull { it.modelId.contains("2.5-flash") }?.modelId
                 ?: models.firstOrNull { it.modelId.contains("flash") }?.modelId
                 ?: models.first().modelId
+            val fingerprint = vault.computeKeyFingerprint(key)
             _apiPanel.update { current ->
               val txId =
                 current.selectedTranscriptionModelId.takeIf { id -> models.any { it.modelId == id } }
@@ -231,23 +239,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 selectedTranscriptionModelId = txId,
                 selectedTranslationModelId = trId,
                 keyChangedSinceVerification = false,
+                lastDiscoveredKeyFingerprint = fingerprint,
                 errorMessage = null,
               )
             }
           }
         },
         onFailure = { err ->
+          val detail = err.message?.takeIf { it.isNotBlank() }?.let { GeminiRestProvider.scrubSecret(it, key) }
           val msg =
             when (err) {
-              is ProviderError.InvalidApiKey -> "API key was rejected or lacks permission."
-              is ProviderError.RateLimited -> "Rate limit reached. Wait briefly and retry."
-              is ProviderError.NetworkUnavailable -> "Network unavailable. Check your connection."
-              else -> err.message ?: "Could not fetch models."
+              is ProviderError.InvalidApiKey ->
+                detail ?: "API key was rejected or lacks permission."
+              is ProviderError.RateLimited ->
+                detail ?: "Rate limit reached. Wait briefly and retry."
+              is ProviderError.NetworkUnavailable ->
+                detail ?: "Network unavailable. Check your connection."
+              else -> detail ?: "Could not fetch models."
             }
           _apiPanel.update {
             it.copy(
               isFindingModels = false,
               modelsRevealed = false,
+              lastDiscoveredKeyFingerprint = null,
               errorMessage = msg,
             )
           }
@@ -266,7 +280,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun saveApiSettings(onSaved: () -> Unit = {}) {
     val state = _apiPanel.value
-    val key = state.keyInput.trim()
+    val key = GeminiRestProvider.sanitizeApiKey(state.keyInput)
     if (key.isEmpty()) {
       _apiPanel.update { it.copy(errorMessage = "Please enter a valid Gemini API key.") }
       return
@@ -278,13 +292,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       return
     }
     viewModelScope.launch {
-      _apiPanel.update { it.copy(isSaving = true, errorMessage = null, successMessage = null) }
+      _apiPanel.update { it.copy(keyInput = key, isSaving = true, errorMessage = null, successMessage = null) }
+      val currentFingerprint = vault.computeKeyFingerprint(key)
+      val alreadyVerifiedWithLiveDiscovery =
+        !state.keyChangedSinceVerification &&
+          state.lastDiscoveredKeyFingerprint == currentFingerprint &&
+          state.discoveredModels.any { it.modelId == state.selectedTranscriptionModelId } &&
+          state.discoveredModels.any { it.modelId == state.selectedTranslationModelId }
+
       val validation =
-        provider.validateModels(
-          apiKey = key,
-          transcriptionModelId = state.selectedTranscriptionModelId,
-          translationModelId = state.selectedTranslationModelId,
-        )
+        if (alreadyVerifiedWithLiveDiscovery) {
+          Result.success(Unit)
+        } else {
+          provider.validateModels(
+            apiKey = key,
+            transcriptionModelId = state.selectedTranscriptionModelId,
+            translationModelId = state.selectedTranslationModelId,
+          )
+        }
+
       validation.fold(
         onSuccess = {
           try {
@@ -301,13 +327,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
               translationModelId = state.selectedTranslationModelId,
               translationModelLabel = trLabel,
               verified = true,
-              keyHash = vault.computeKeyFingerprint(key),
+              keyHash = currentFingerprint,
             )
             _apiPanel.update {
               it.copy(
                 isSaving = false,
                 hasSavedKey = true,
                 keyChangedSinceVerification = false,
+                lastDiscoveredKeyFingerprint = currentFingerprint,
                 successMessage = "API key encrypted and settings verified.",
               )
             }
@@ -319,11 +346,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           }
         },
         onFailure = { err ->
-          prefs.invalidateApiVerification()
+          if (err is ProviderError.InvalidApiKey || err is ProviderError.ModelUnavailable) {
+            prefs.invalidateApiVerification()
+          }
+          val msg =
+            err.message?.takeIf { it.isNotBlank() }?.let { GeminiRestProvider.scrubSecret(it, key) }
+              ?: "Model verification failed."
           _apiPanel.update {
             it.copy(
               isSaving = false,
-              errorMessage = err.message ?: "Model verification failed.",
+              errorMessage = msg,
             )
           }
         },

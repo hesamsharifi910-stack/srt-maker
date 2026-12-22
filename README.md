@@ -1,6 +1,6 @@
 # SRT MAKER
 
-Native Android app that transcribes video to SRT and translates subtitles into multiple languages.
+Native Android app (v1.1) that transcribes video to SRT and translates subtitles into multiple languages.
 
 ## Requirements
 - Android 13 (API 33) or newer

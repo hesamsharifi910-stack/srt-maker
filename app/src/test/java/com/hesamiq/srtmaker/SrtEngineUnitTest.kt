@@ -186,4 +186,56 @@ class SrtEngineUnitTest {
     assertTrue(!masked.contains("SecretKey"))
     assertNotNull(masked)
   }
+
+  @Test
+  fun geminiConnection_sanitizesKeysEncodesPaginationAndPreservesErrors() = kotlinx.coroutines.test.runTest {
+    val dirtyKey = " \u200E\uFEFFAIzaSy_Test\u200CKey\n123 \u200B"
+    val clean = GeminiRestProvider.sanitizeApiKey(dirtyKey)
+    assertEquals("AIzaSy_TestKey123", clean)
+    assertTrue(GeminiRestProvider.isValidHeaderKey(clean))
+    assertTrue(!GeminiRestProvider.isValidHeaderKey("کلید"))
+
+    val apiErr =
+      GeminiRestProvider().mapHttpError(
+        code = 400,
+        body = """{"error":{"message":"API key not valid: $clean"}}""",
+        apiKey = clean,
+      )
+    assertTrue(apiErr is com.hesamiq.srtmaker.data.ai.ProviderError.InvalidApiKey)
+    assertTrue(!apiErr.message.orEmpty().contains(clean))
+    assertTrue(apiErr.message.orEmpty().contains("API key not valid"))
+
+    val requestedUrls = mutableListOf<String>()
+    val requestedKeys = mutableListOf<String>()
+    val fakeClient =
+      okhttp3.OkHttpClient.Builder()
+        .addInterceptor { chain ->
+          val req = chain.request()
+          requestedUrls.add(req.url.toString())
+          requestedKeys.add(req.header("x-goog-api-key").orEmpty())
+          val body =
+            if (requestedUrls.size == 1) {
+              """{"models":[{"name":"models/gemini-2.5-flash","displayName":"Gemini 2.5 Flash","supportedGenerationMethods":["generateContent"]}],"nextPageToken":"ab+c/d=e"}"""
+            } else {
+              """{"error":{"message":"Transient page 2 error"}}"""
+            }
+          val code = if (requestedUrls.size == 1) 200 else 500
+          okhttp3.Response.Builder()
+            .request(req)
+            .protocol(okhttp3.Protocol.HTTP_1_1)
+            .code(code)
+            .message(if (code == 200) "OK" else "ERR")
+            .body(okhttp3.ResponseBody.create(null, body))
+            .build()
+        }
+        .build()
+
+    val provider = GeminiRestProvider(httpClient = fakeClient)
+    val result = provider.listAvailableModels(dirtyKey)
+    assertTrue(result.isSuccess)
+    assertEquals(1, result.getOrThrow().size)
+    assertEquals("gemini-2.5-flash", result.getOrThrow()[0].modelId)
+    assertEquals(clean, requestedKeys[0])
+    assertTrue(requestedUrls[1].contains("pageToken=ab%2Bc%2Fd%3De"))
+  }
 }

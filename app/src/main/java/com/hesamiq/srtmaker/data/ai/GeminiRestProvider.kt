@@ -6,9 +6,13 @@ import com.hesamiq.srtmaker.core.engine.SubtitleTime
 import com.hesamiq.srtmaker.core.model.RawTranscriptSegment
 import com.hesamiq.srtmaker.core.model.TranslationCueOutput
 import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -27,6 +31,7 @@ class GeminiRestProvider(
       .connectTimeout(30, TimeUnit.SECONDS)
       .readTimeout(120, TimeUnit.SECONDS)
       .writeTimeout(90, TimeUnit.SECONDS)
+      .retryOnConnectionFailure(true)
       .build(),
 ) : SubtitleAiProvider {
   override val providerName: String = "Google Gemini"
@@ -34,8 +39,15 @@ class GeminiRestProvider(
 
   override suspend fun listAvailableModels(apiKey: String): Result<List<DiscoveredModel>> =
     withContext(Dispatchers.IO) {
-      val cleanKey = apiKey.trim()
-      if (cleanKey.isEmpty()) return@withContext Result.failure(ProviderError.InvalidApiKey())
+      val cleanKey = sanitizeApiKey(apiKey)
+      if (cleanKey.isEmpty()) {
+        return@withContext Result.failure(ProviderError.InvalidApiKey("Please enter a valid Gemini API key."))
+      }
+      if (!isValidHeaderKey(cleanKey)) {
+        return@withContext Result.failure(
+          ProviderError.InvalidApiKey("API key contains unsupported characters. Please copy and paste it again.")
+        )
+      }
 
       val models = mutableListOf<DiscoveredModel>()
       var pageToken: String? = null
@@ -44,21 +56,30 @@ class GeminiRestProvider(
       try {
         do {
           guardPages++
-          val url =
-            buildString {
-              append(baseUrl).append("/models?pageSize=100")
-              if (!pageToken.isNullOrBlank()) append("&pageToken=").append(pageToken)
-            }
+          val urlBuilder =
+            "$baseUrl/models"
+              .toHttpUrl()
+              .newBuilder()
+              .addQueryParameter("pageSize", "100")
+          if (!pageToken.isNullOrBlank()) {
+            urlBuilder.addQueryParameter("pageToken", pageToken)
+          }
           val request =
             Request.Builder()
-              .url(url)
+              .url(urlBuilder.build())
               .addHeader("x-goog-api-key", cleanKey)
+              .addHeader("Accept", "application/json")
               .get()
               .build()
           httpClient.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-              return@withContext Result.failure(mapHttpError(response.code, body))
+              if (models.isNotEmpty()) {
+                // Keep models already discovered on earlier pages instead of failing entirely.
+                pageToken = null
+                return@use
+              }
+              return@withContext Result.failure(mapHttpError(response.code, body, cleanKey))
             }
             val parsed = parseModelsResponse(body)
             models.addAll(parsed.first)
@@ -74,9 +95,13 @@ class GeminiRestProvider(
           )
         Result.success(sorted)
       } catch (e: IOException) {
-        Result.failure(ProviderError.NetworkUnavailable(e.message ?: "Network error", e))
+        if (models.isNotEmpty()) {
+          Result.success(models.distinctBy { it.modelId })
+        } else {
+          Result.failure(ProviderError.NetworkUnavailable(formatIoError(e, cleanKey), e))
+        }
       } catch (e: Exception) {
-        Result.failure(ProviderError.MalformedOutput(e.message ?: "Failed to parse model list"))
+        Result.failure(ProviderError.MalformedOutput(scrubSecret(e.message ?: "Failed to parse model list", cleanKey)))
       }
     }
 
@@ -111,8 +136,10 @@ class GeminiRestProvider(
     request: TranscriptionRequest,
   ): Result<TranscriptionResponse> =
     withContext(Dispatchers.IO) {
-      val cleanKey = apiKey.trim()
-      if (cleanKey.isEmpty()) return@withContext Result.failure(ProviderError.InvalidApiKey())
+      val cleanKey = sanitizeApiKey(apiKey)
+      if (cleanKey.isEmpty() || !isValidHeaderKey(cleanKey)) {
+        return@withContext Result.failure(ProviderError.InvalidApiKey())
+      }
       if (!request.audioFile.exists() || request.audioFile.length() <= 0L) {
         return@withContext Result.failure(ProviderError.MalformedOutput("Audio chunk file is missing or empty"))
       }
@@ -202,7 +229,13 @@ class GeminiRestProvider(
             )
           }
 
-        val url = "$baseUrl/models/${request.modelId}:generateContent"
+        val url =
+          baseUrl
+            .toHttpUrl()
+            .newBuilder()
+            .addPathSegment("models")
+            .addPathSegment("${request.modelId}:generateContent")
+            .build()
         val httpReq =
           Request.Builder()
             .url(url)
@@ -215,7 +248,7 @@ class GeminiRestProvider(
           val body = response.body?.string().orEmpty()
           val reqId = response.header("x-request-id") ?: response.header("x-goog-trace-id")
           if (!response.isSuccessful) {
-            return@withContext Result.failure(mapHttpError(response.code, body))
+            return@withContext Result.failure(mapHttpError(response.code, body, cleanKey))
           }
           val textJson = extractCandidateText(body)
             ?: return@withContext Result.failure(ProviderError.MalformedOutput("Empty candidate text"))
@@ -230,9 +263,9 @@ class GeminiRestProvider(
           )
         }
       } catch (e: IOException) {
-        Result.failure(ProviderError.NetworkUnavailable(e.message ?: "Network error", e))
+        Result.failure(ProviderError.NetworkUnavailable(formatIoError(e, cleanKey), e))
       } catch (e: Exception) {
-        Result.failure(ProviderError.MalformedOutput(e.message ?: "Malformed transcription output"))
+        Result.failure(ProviderError.MalformedOutput(scrubSecret(e.message ?: "Malformed transcription output", cleanKey)))
       }
     }
 
@@ -241,8 +274,10 @@ class GeminiRestProvider(
     request: TranslationBatchRequest,
   ): Result<TranslationBatchResponse> =
     withContext(Dispatchers.IO) {
-      val cleanKey = apiKey.trim()
-      if (cleanKey.isEmpty()) return@withContext Result.failure(ProviderError.InvalidApiKey())
+      val cleanKey = sanitizeApiKey(apiKey)
+      if (cleanKey.isEmpty() || !isValidHeaderKey(cleanKey)) {
+        return@withContext Result.failure(ProviderError.InvalidApiKey())
+      }
 
       try {
         val inputArray = JSONArray()
@@ -318,7 +353,13 @@ class GeminiRestProvider(
             )
           }
 
-        val url = "$baseUrl/models/${request.modelId}:generateContent"
+        val url =
+          baseUrl
+            .toHttpUrl()
+            .newBuilder()
+            .addPathSegment("models")
+            .addPathSegment("${request.modelId}:generateContent")
+            .build()
         val httpReq =
           Request.Builder()
             .url(url)
@@ -331,7 +372,7 @@ class GeminiRestProvider(
           val body = response.body?.string().orEmpty()
           val reqId = response.header("x-request-id") ?: response.header("x-goog-trace-id")
           if (!response.isSuccessful) {
-            return@withContext Result.failure(mapHttpError(response.code, body))
+            return@withContext Result.failure(mapHttpError(response.code, body, cleanKey))
           }
           val textJson = extractCandidateText(body)
             ?: return@withContext Result.failure(ProviderError.MalformedOutput("Empty translation output"))
@@ -339,9 +380,9 @@ class GeminiRestProvider(
           Result.success(TranslationBatchResponse(items = items, requestId = reqId, rawJson = textJson))
         }
       } catch (e: IOException) {
-        Result.failure(ProviderError.NetworkUnavailable(e.message ?: "Network error", e))
+        Result.failure(ProviderError.NetworkUnavailable(formatIoError(e, cleanKey), e))
       } catch (e: Exception) {
-        Result.failure(ProviderError.MalformedOutput(e.message ?: "Malformed translation output"))
+        Result.failure(ProviderError.MalformedOutput(scrubSecret(e.message ?: "Malformed translation output", cleanKey)))
       }
     }
 
@@ -447,21 +488,55 @@ class GeminiRestProvider(
     }
   }
 
-  private fun mapHttpError(code: Int, body: String): ProviderError {
+  internal fun mapHttpError(code: Int, body: String, apiKey: String = ""): ProviderError {
     val apiMessage =
-      try {
-        JSONObject(body).optJSONObject("error")?.optString("message").orEmpty()
-      } catch (_: Exception) {
-        ""
-      }.ifBlank { "HTTP $code" }
+      scrubSecret(
+        try {
+          JSONObject(body).optJSONObject("error")?.optString("message").orEmpty()
+        } catch (_: Exception) {
+          ""
+        }.ifBlank { "HTTP $code" },
+        apiKey,
+      )
+    val lowerMsg = apiMessage.lowercase()
+    val looksLikeInvalidKey =
+      lowerMsg.contains("api key") || lowerMsg.contains("api_key_invalid") || lowerMsg.contains("unauthenticated")
 
-    return when (code) {
-      400 -> ProviderError.HttpFailure(code, apiMessage, retryable = false)
-      401, 403 -> ProviderError.InvalidApiKey(apiMessage)
-      404 -> ProviderError.ModelUnavailable(apiMessage)
-      429 -> ProviderError.RateLimited(apiMessage)
-      in 500..599 -> ProviderError.HttpFailure(code, apiMessage, retryable = true)
+    return when {
+      code == 401 || code == 403 -> ProviderError.InvalidApiKey(apiMessage)
+      code == 400 && looksLikeInvalidKey -> ProviderError.InvalidApiKey(apiMessage)
+      code == 400 -> ProviderError.HttpFailure(code, apiMessage, retryable = false)
+      code == 404 -> ProviderError.ModelUnavailable(apiMessage)
+      code == 429 -> ProviderError.RateLimited(apiMessage)
+      code in 500..599 -> ProviderError.HttpFailure(code, apiMessage, retryable = true)
       else -> ProviderError.HttpFailure(code, apiMessage, retryable = false)
+    }
+  }
+
+  private fun formatIoError(e: IOException, apiKey: String): String {
+    val raw =
+      when (e) {
+        is UnknownHostException -> "Cannot reach generativelanguage.googleapis.com. Check your internet, DNS, or VPN."
+        is SocketTimeoutException -> "Connection to the Gemini API timed out. Please try again."
+        is SSLException -> "Secure connection (TLS/SSL) failed: ${e.message ?: "certificate or network error"}"
+        else -> e.message ?: "Network error while contacting the Gemini API."
+      }
+    return scrubSecret(raw, apiKey)
+  }
+
+  companion object {
+    private val INVISIBLE_OR_WHITESPACE_REGEX =
+      Regex("[\\s\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF]+")
+
+    fun sanitizeApiKey(raw: String): String =
+      raw.replace(INVISIBLE_OR_WHITESPACE_REGEX, "")
+
+    fun isValidHeaderKey(sanitizedKey: String): Boolean =
+      sanitizedKey.isNotEmpty() && sanitizedKey.all { it.code in 0x21..0x7E }
+
+    fun scrubSecret(message: String, apiKey: String): String {
+      if (apiKey.isBlank()) return message
+      return message.replace(apiKey, "***")
     }
   }
 }

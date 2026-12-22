@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.hesamiq.srtmaker.R
 import com.hesamiq.srtmaker.data.ai.DiscoveredModel
+import com.hesamiq.srtmaker.data.ai.GeminiRestProvider
 import com.hesamiq.srtmaker.data.preferences.AppPrefsSnapshot
 import com.hesamiq.srtmaker.ui.theme.AppPaletteId
 import com.hesamiq.srtmaker.ui.theme.SrtTheme
@@ -174,9 +175,9 @@ fun AppInfoSheet(
             context.packageName,
             PackageManager.PackageInfoFlags.of(0),
           )
-        info.versionName ?: "1.0"
+        info.versionName ?: "v1.1"
       } catch (_: Exception) {
-        "1.0"
+        "v1.1"
       }
     }
 
@@ -490,7 +491,8 @@ fun ApiKeySettingsSheet(
 ) {
   val palette = SrtTheme.palette
   var showKey by remember { mutableStateOf(false) }
-  val canFindModels = state.keyInput.isNotBlank() && !state.isFindingModels && !state.isSaving
+  val hasKeyText = GeminiRestProvider.sanitizeApiKey(state.keyInput).isNotEmpty()
+  val canFindModels = hasKeyText && !state.isFindingModels && !state.isSaving
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -533,7 +535,7 @@ fun ApiKeySettingsSheet(
         placeholder = { Text(stringResource(R.string.api_key_placeholder)) },
         singleLine = true,
         visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
         trailingIcon = {
           IconButton(
             onClick = { showKey = !showKey },
@@ -567,7 +569,7 @@ fun ApiKeySettingsSheet(
         modifier =
           Modifier.fillMaxWidth()
             .height(50.dp)
-            .alpha(if (state.keyInput.isNotBlank()) 1f else 0.48f)
+            .alpha(if (hasKeyText) 1f else 0.48f)
             .testTag("api_find_models_button"),
         shape = RoundedCornerShape(14.dp),
         colors =
