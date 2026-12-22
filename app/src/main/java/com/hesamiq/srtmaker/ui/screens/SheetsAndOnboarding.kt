@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BrightnessHigh
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -55,6 +56,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -162,6 +165,7 @@ fun AppInfoSheet(
   prefs: AppPrefsSnapshot,
   onSelectLanguage: (String) -> Unit,
   onSelectPalette: (String) -> Unit,
+  onSetKeepScreenOn: (Boolean) -> Unit,
   onChangeFolder: () -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -175,9 +179,9 @@ fun AppInfoSheet(
             context.packageName,
             PackageManager.PackageInfoFlags.of(0),
           )
-        info.versionName ?: "v1.1"
+        info.versionName ?: "v1.2"
       } catch (_: Exception) {
-        "v1.1"
+        "v1.2"
       }
     }
 
@@ -323,6 +327,59 @@ fun AppInfoSheet(
             selected = prefs.languageCode == "fa",
             onClick = { onSelectLanguage("fa") },
             modifier = Modifier.weight(1f).testTag("lang_fa_button"),
+          )
+        }
+      }
+
+      // Keep Screen On toggle row
+      Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = palette.surfaceInner,
+        border = BorderStroke(1.dp, palette.border),
+        modifier =
+          Modifier.fillMaxWidth()
+            .clickable { onSetKeepScreenOn(!prefs.keepScreenOn) }
+            .testTag("settings_keep_screen_on_row"),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+            Icon(
+              imageVector = Icons.Rounded.BrightnessHigh,
+              contentDescription = null,
+              tint = if (prefs.keepScreenOn) palette.accent else palette.textSecondary,
+              modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column {
+              Text(
+                text = stringResource(R.string.settings_keep_screen_on),
+                style = MaterialTheme.typography.titleSmall,
+                color = palette.textMain,
+              )
+              Text(
+                text = stringResource(R.string.settings_keep_screen_on_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
+              )
+            }
+          }
+          Spacer(Modifier.width(10.dp))
+          Switch(
+            checked = prefs.keepScreenOn,
+            onCheckedChange = onSetKeepScreenOn,
+            colors =
+              SwitchDefaults.colors(
+                checkedThumbColor = palette.onAccent,
+                checkedTrackColor = palette.accent,
+                uncheckedThumbColor = palette.textSecondary,
+                uncheckedTrackColor = palette.cardPrimary,
+                uncheckedBorderColor = palette.border,
+              ),
+            modifier = Modifier.testTag("settings_keep_screen_on_toggle"),
           )
         }
       }

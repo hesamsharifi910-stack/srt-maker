@@ -236,6 +236,14 @@ fun TranslationProgressScreen(
 ) {
   val palette = SrtTheme.palette
   val taskState = project?.let { TaskState.fromWire(it.taskState) } ?: TaskState.TRANSLATING
+  val hasActiveTrack =
+    remember(tracks) {
+      tracks.any {
+        val ts = TrackStatus.fromWire(it.status)
+        ts == TrackStatus.TRANSLATING || ts == TrackStatus.QUEUED
+      }
+    }
+  val isRunning = taskState.isActiveWork || hasActiveTrack
   val allFinished =
     remember(tracks) {
       tracks.isNotEmpty() &&
@@ -321,7 +329,7 @@ fun TranslationProgressScreen(
                   Text(track.outputFileName, style = MaterialTheme.typography.labelSmall, color = palette.success)
                 }
               }
-              StatusPill(text = st.name.lowercase().replaceFirstChar { it.uppercase() }, color = color)
+              StatusPill(text = trackStatusLabel(st), color = color)
             }
             Spacer(Modifier.height(10.dp))
             SegmentedProgressBar(
@@ -368,7 +376,7 @@ fun TranslationProgressScreen(
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           if (!allFinished) {
-            if (taskState.isActiveWork) {
+            if (isRunning) {
               Button(
                 onClick = onPause,
                 modifier = Modifier.weight(1f).height(48.dp).testTag("translate_pause_button"),
@@ -409,3 +417,13 @@ fun TranslationProgressScreen(
     }
   }
 }
+
+@Composable
+private fun trackStatusLabel(status: TrackStatus): String =
+  when (status) {
+    TrackStatus.QUEUED -> stringResource(R.string.track_status_queued)
+    TrackStatus.TRANSLATING -> stringResource(R.string.track_status_translating)
+    TrackStatus.PAUSED -> stringResource(R.string.track_status_paused)
+    TrackStatus.COMPLETED -> stringResource(R.string.track_status_completed)
+    TrackStatus.FAILED -> stringResource(R.string.track_status_failed)
+  }

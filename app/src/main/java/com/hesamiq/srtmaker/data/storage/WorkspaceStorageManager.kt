@@ -67,7 +67,8 @@ class WorkspaceStorageManager(private val context: Context) {
   }
 
   fun readVideoMetadata(videoUri: Uri): VideoMetadataInfo {
-    var name = "video.mp4"
+    val mime = try { context.contentResolver.getType(videoUri) } catch (_: Exception) { null }
+    var name = if (mime?.startsWith("audio/") == true) "audio.mp3" else "video.mp4"
     var size = -1L
     try {
       context.contentResolver

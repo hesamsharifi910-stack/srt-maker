@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.hesamiq.srtmaker.SrtMakerApp
 import com.hesamiq.srtmaker.core.engine.SrtCodec
@@ -52,7 +53,10 @@ data class ApiPanelUiState(
   val lastDiscoveredKeyFingerprint: String? = null,
 )
 
-class MainViewModel(application: Application) : AndroidViewModel(application) {
+class MainViewModel(
+  application: Application,
+  private val savedStateHandle: SavedStateHandle,
+) : AndroidViewModel(application) {
   private val app = application as SrtMakerApp
   private val db = app.database
   private val prefs = app.preferences
@@ -95,6 +99,64 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   private val _snackbarEvents = MutableSharedFlow<String>()
   val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
+
+  val navScreenType: StateFlow<String> =
+    savedStateHandle.getStateFlow(KEY_NAV_SCREEN, SCREEN_HOME)
+  val navProjectId: StateFlow<String?> =
+    savedStateHandle.getStateFlow(KEY_NAV_PROJECT_ID, null)
+  val activeTrackCode: StateFlow<String> =
+    savedStateHandle.getStateFlow(KEY_ACTIVE_TRACK, "original")
+  val showInfoSheet: StateFlow<Boolean> =
+    savedStateHandle.getStateFlow(KEY_SHOW_INFO_SHEET, false)
+  val showApiSheet: StateFlow<Boolean> =
+    savedStateHandle.getStateFlow(KEY_SHOW_API_SHEET, false)
+  val pendingExportProjectId: StateFlow<String?> =
+    savedStateHandle.getStateFlow(KEY_EXPORT_PROJECT_ID, null)
+  val pendingExportTrackCode: StateFlow<String?> =
+    savedStateHandle.getStateFlow(KEY_EXPORT_TRACK_CODE, null)
+
+  fun navigateHome() {
+    savedStateHandle[KEY_NAV_SCREEN] = SCREEN_HOME
+    savedStateHandle[KEY_NAV_PROJECT_ID] = null
+  }
+
+  fun navigateWorkflow(projectId: String) {
+    savedStateHandle[KEY_NAV_SCREEN] = SCREEN_WORKFLOW
+    savedStateHandle[KEY_NAV_PROJECT_ID] = projectId
+  }
+
+  fun navigateSelectTranslation(projectId: String) {
+    savedStateHandle[KEY_NAV_SCREEN] = SCREEN_SELECT_TRANSLATION
+    savedStateHandle[KEY_NAV_PROJECT_ID] = projectId
+  }
+
+  fun navigateTranslationProgress(projectId: String) {
+    savedStateHandle[KEY_NAV_SCREEN] = SCREEN_TRANSLATION_PROGRESS
+    savedStateHandle[KEY_NAV_PROJECT_ID] = projectId
+  }
+
+  fun navigateProjectDetails(projectId: String, trackCode: String = "original") {
+    savedStateHandle[KEY_ACTIVE_TRACK] = trackCode
+    savedStateHandle[KEY_NAV_SCREEN] = SCREEN_PROJECT_DETAILS
+    savedStateHandle[KEY_NAV_PROJECT_ID] = projectId
+  }
+
+  fun setActiveTrackCode(trackCode: String) {
+    savedStateHandle[KEY_ACTIVE_TRACK] = trackCode
+  }
+
+  fun setInfoSheetVisible(visible: Boolean) {
+    savedStateHandle[KEY_SHOW_INFO_SHEET] = visible
+  }
+
+  fun setApiSheetVisible(visible: Boolean) {
+    savedStateHandle[KEY_SHOW_API_SHEET] = visible
+  }
+
+  fun setPendingExport(projectId: String?, trackCode: String?) {
+    savedStateHandle[KEY_EXPORT_PROJECT_ID] = projectId
+    savedStateHandle[KEY_EXPORT_TRACK_CODE] = trackCode
+  }
 
   init {
     viewModelScope.launch {
@@ -379,6 +441,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch { prefs.setPaletteId(paletteId) }
   }
 
+  fun setKeepScreenOn(enabled: Boolean) {
+    viewModelScope.launch { prefs.setKeepScreenOn(enabled) }
+  }
+
   fun onWorkspaceFolderSelected(treeUri: Uri) {
     viewModelScope.launch {
       val name = withContext(Dispatchers.IO) { storage.takePersistablePermission(treeUri) }
@@ -610,5 +676,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       storage.exportSrtToUri(destinationUri, SrtCodec.serialize(cues))
       _snackbarEvents.emit("SRT exported successfully.")
     }
+  }
+
+  companion object {
+    const val SCREEN_HOME = "home"
+    const val SCREEN_WORKFLOW = "workflow"
+    const val SCREEN_SELECT_TRANSLATION = "select_translation"
+    const val SCREEN_TRANSLATION_PROGRESS = "translation_progress"
+    const val SCREEN_PROJECT_DETAILS = "project_details"
+
+    private const val KEY_NAV_SCREEN = "nav_screen"
+    private const val KEY_NAV_PROJECT_ID = "nav_project_id"
+    private const val KEY_ACTIVE_TRACK = "active_track_code"
+    private const val KEY_SHOW_INFO_SHEET = "show_info_sheet"
+    private const val KEY_SHOW_API_SHEET = "show_api_sheet"
+    private const val KEY_EXPORT_PROJECT_ID = "export_project_id"
+    private const val KEY_EXPORT_TRACK_CODE = "export_track_code"
   }
 }

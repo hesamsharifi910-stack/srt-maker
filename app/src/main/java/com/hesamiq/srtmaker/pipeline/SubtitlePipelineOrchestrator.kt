@@ -66,6 +66,9 @@ class SubtitlePipelineOrchestrator(
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val activeJobs = ConcurrentHashMap<String, Job>()
   private val pauseFlags = ConcurrentHashMap<String, Boolean>()
+  private val translationQueueLock = Any()
+  private val translationQueues = HashMap<String, ArrayDeque<String>>()
+  private val activeTranslationWorkers = HashSet<String>()
 
   private val _extractionProgress = MutableStateFlow<Map<String, Float>>(emptyMap())
   val extractionProgress: StateFlow<Map<String, Float>> = _extractionProgress.asStateFlow()
@@ -95,39 +98,180 @@ class SubtitlePipelineOrchestrator(
   }
 
   fun startTranslationJob(projectId: String, targetLanguages: List<String>) {
+    val cleanCodes =
+      targetLanguages
+        .mapNotNull { SupportedLanguages.findByCodeOrName(it)?.code }
+        .distinct()
+    if (cleanCodes.isEmpty()) return
+
     val key = "tr_$projectId"
-    if (activeJobs[key]?.isActive == true) return
     pauseFlags[projectId] = false
-    val job =
-      scope.launch {
-        try {
-          runTranslationPipeline(projectId, targetLanguages)
-        } catch (_: CancellationException) {
-          // Handled via pause/cancel
-        } finally {
-          activeJobs.remove(key)
-          clearNotification(projectId)
+
+    scope.launch {
+      // Immediately mark requested languages as queued in Room so Home ribbon and progress list
+      // reflect them right away, even if another language is currently translating.
+      enqueueTrackRowsIfNeeded(projectId, cleanCodes)
+      database.projectDao().updateState(projectId, TaskState.TRANSLATING.wireName)
+
+      val shouldLaunchWorker: Boolean
+      synchronized(translationQueueLock) {
+        val queue = translationQueues.getOrPut(projectId) { ArrayDeque() }
+        for (code in cleanCodes) {
+          if (code !in queue) queue.addLast(code)
         }
+        shouldLaunchWorker = activeTranslationWorkers.add(projectId)
       }
-    activeJobs[key] = job
+
+      if (!shouldLaunchWorker) return@launch
+
+      val job =
+        scope.launch {
+          try {
+            drainTranslationQueue(projectId)
+          } catch (_: CancellationException) {
+            // Handled via pause/cancel
+          } finally {
+            synchronized(translationQueueLock) {
+              activeTranslationWorkers.remove(projectId)
+            }
+            activeJobs.remove(key)
+            clearNotification(projectId)
+          }
+        }
+      activeJobs[key] = job
+    }
   }
 
   fun pauseProject(projectId: String) {
     pauseFlags[projectId] = true
+    synchronized(translationQueueLock) {
+      translationQueues.remove(projectId)
+    }
     scope.launch {
+      val trDao = database.translationDao()
+      val tracks = trDao.getTracks(projectId)
+      val now = System.currentTimeMillis()
+      tracks
+        .filter {
+          it.status == TrackStatus.TRANSLATING.wireName || it.status == TrackStatus.QUEUED.wireName
+        }
+        .forEach { track ->
+          trDao.upsertTrack(track.copy(status = TrackStatus.PAUSED.wireName, updatedAtMs = now))
+        }
       database.projectDao().updateState(projectId, TaskState.PAUSED.wireName)
     }
   }
 
   suspend fun cancelAndCleanupProject(projectId: String) {
     pauseFlags[projectId] = true
+    synchronized(translationQueueLock) {
+      translationQueues.remove(projectId)
+      activeTranslationWorkers.remove(projectId)
+    }
+    val wasTranscribing = activeJobs[projectId]?.isActive == true
     activeJobs[projectId]?.cancel()
     activeJobs["tr_$projectId"]?.cancel()
     activeJobs.remove(projectId)
     activeJobs.remove("tr_$projectId")
-    storage.clearProjectTempFiles(projectId)
-    database.projectDao().updateState(projectId, TaskState.CANCELLED.wireName)
     clearNotification(projectId)
+
+    val project = database.projectDao().getProject(projectId)
+    if (project != null && !project.originalSrtUri.isNullOrBlank() && !wasTranscribing) {
+      // Preserve the completed original SRT and finished translations; clear only unfinished tracks.
+      val trDao = database.translationDao()
+      trDao.getTracks(projectId)
+        .filter { it.status != TrackStatus.COMPLETED.wireName }
+        .forEach { track ->
+          trDao.deleteBatchesForTrack(track.id)
+          trDao.deleteTrack(track.id)
+        }
+      database.projectDao().updateState(projectId, TaskState.COMPLETED.wireName)
+    } else {
+      storage.clearProjectTempFiles(projectId)
+      database.projectDao().updateState(projectId, TaskState.CANCELLED.wireName)
+    }
+  }
+
+  private suspend fun enqueueTrackRowsIfNeeded(projectId: String, codes: List<String>) {
+    val trDao = database.translationDao()
+    val cueDao = database.subtitleCueDao()
+    val originalCues =
+      cueDao.getCues(projectId, "original").map {
+        SubtitleCue(it.cueId, it.sequenceNumber, it.startTimeMs, it.endTimeMs, it.text, it.sourceChunkId)
+      }
+    val plannedCount = if (originalCues.isNotEmpty()) batchPlanner.createBatches(originalCues).size else 0
+    val now = System.currentTimeMillis()
+    for (code in codes) {
+      val lang = SupportedLanguages.findByCodeOrName(code) ?: continue
+      val trackId = "${projectId}_tr_${lang.code}"
+      val existing = trDao.getTrack(projectId, lang.code)
+      if (existing == null) {
+        trDao.upsertTrack(
+          TranslationTrackEntity(
+            id = trackId,
+            projectId = projectId,
+            languageCode = lang.code,
+            languageName = lang.englishName,
+            status = TrackStatus.QUEUED.wireName,
+            totalBatches = plannedCount,
+            completedBatches = 0,
+            updatedAtMs = now,
+          )
+        )
+      } else if (existing.status != TrackStatus.TRANSLATING.wireName) {
+        trDao.upsertTrack(
+          existing.copy(
+            status = TrackStatus.QUEUED.wireName,
+            errorMessage = null,
+            updatedAtMs = now,
+          )
+        )
+      }
+    }
+  }
+
+  private suspend fun drainTranslationQueue(projectId: String) {
+    while (true) {
+      val nextCode =
+        synchronized(translationQueueLock) {
+          val queue = translationQueues[projectId]
+          if (queue == null || queue.isEmpty()) {
+            translationQueues.remove(projectId)
+            activeTranslationWorkers.remove(projectId)
+            null
+          } else {
+            queue.removeFirst()
+          }
+        } ?: break
+
+      if (pauseFlags[projectId] == true) {
+        synchronized(translationQueueLock) {
+          translationQueues.remove(projectId)
+          activeTranslationWorkers.remove(projectId)
+        }
+        break
+      }
+
+      runTranslationPipeline(projectId, listOf(nextCode))
+
+      if (pauseFlags[projectId] == true) {
+        synchronized(translationQueueLock) {
+          translationQueues.remove(projectId)
+          activeTranslationWorkers.remove(projectId)
+        }
+        break
+      }
+    }
+
+    if (pauseFlags[projectId] != true) {
+      val project = database.projectDao().getProject(projectId)
+      if (project != null && !project.originalSrtUri.isNullOrBlank()) {
+        val currentState = TaskState.fromWire(project.taskState)
+        if (currentState != TaskState.PAUSED && currentState != TaskState.CANCELLED) {
+          database.projectDao().updateState(projectId, TaskState.COMPLETED.wireName)
+        }
+      }
+    }
   }
 
   private suspend fun runTranscriptionPipeline(projectId: String) {
@@ -504,6 +648,19 @@ class SubtitlePipelineOrchestrator(
             updatedAtMs = System.currentTimeMillis(),
           )
         trDao.upsertTrack(track)
+      } else {
+        track =
+          track.copy(
+            status = TrackStatus.TRANSLATING.wireName,
+            totalBatches = plannedBatches.size,
+            errorMessage = null,
+            updatedAtMs = System.currentTimeMillis(),
+          )
+        trDao.upsertTrack(track)
+      }
+
+      var existingBatches = trDao.getBatchesForTrack(trackId).sortedBy { it.batchIndex }
+      if (existingBatches.isEmpty()) {
         val batchEntities =
           plannedBatches.map { plan ->
             TranslationBatchEntity(
@@ -517,12 +674,8 @@ class SubtitlePipelineOrchestrator(
             )
           }
         trDao.upsertBatches(batchEntities)
-      } else {
-        track = track.copy(status = TrackStatus.TRANSLATING.wireName, errorMessage = null, updatedAtMs = System.currentTimeMillis())
-        trDao.upsertTrack(track)
+        existingBatches = batchEntities
       }
-
-      val existingBatches = trDao.getBatchesForTrack(trackId).sortedBy { it.batchIndex }
       val translatedMap = mutableMapOf<String, String>()
       var completedBatches = 0
       var trackFailed = false
@@ -656,6 +809,7 @@ class SubtitlePipelineOrchestrator(
       val appliedResult = batchPlanner.applyTranslationsPreservingTiming(originalCues, translatedMap)
       appliedResult.fold(
         onSuccess = { translatedCues ->
+          projectDao.updateState(projectId, TaskState.SAVING_TRANSLATION.wireName)
           val srt = SrtCodec.serialize(translatedCues)
           val savedRef =
             storage.saveTranslationSrt(
@@ -716,8 +870,6 @@ class SubtitlePipelineOrchestrator(
         },
       )
     }
-
-    projectDao.updateState(projectId, TaskState.COMPLETED.wireName)
   }
 
   private fun decodeSegmentsFromRawJson(rawJson: String): List<RawTranscriptSegment> {

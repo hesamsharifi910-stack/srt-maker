@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import com.hesamiq.srtmaker.R
 import com.hesamiq.srtmaker.core.engine.SubtitleTime
 import com.hesamiq.srtmaker.core.model.TaskState
+import com.hesamiq.srtmaker.core.model.TrackStatus
 import com.hesamiq.srtmaker.data.local.ProjectEntity
 import com.hesamiq.srtmaker.data.local.TranslationTrackEntity
 import com.hesamiq.srtmaker.ui.components.ApiConfigStatus
@@ -100,20 +101,27 @@ fun HomeScreen(
   val palette = SrtTheme.palette
   val isImportUnlocked = apiStatus == ApiConfigStatus.READY
 
-  val activeOps by remember(projects) {
+  val tracksByProject =
+    remember(tracks) {
+      tracks.groupBy { it.projectId }
+    }
+  val activeOps by remember(projects, tracksByProject) {
     derivedStateOf {
-      projects.filter {
-        val state = TaskState.fromWire(it.taskState)
-        state.isActiveWork || state.isResumable
+      projects.filter { proj ->
+        val state = TaskState.fromWire(proj.taskState)
+        val hasPendingTranslation =
+          tracksByProject[proj.id].orEmpty().any {
+            val ts = TrackStatus.fromWire(it.status)
+            ts == TrackStatus.TRANSLATING || ts == TrackStatus.QUEUED || ts == TrackStatus.PAUSED
+          }
+        state.isActiveWork || state.isResumable || hasPendingTranslation
       }
     }
   }
-  val previousProjects by remember(projects) {
+  val previousProjects by remember(projects, activeOps) {
     derivedStateOf {
-      projects.filter {
-        val state = TaskState.fromWire(it.taskState)
-        !state.isActiveWork && !state.isResumable
-      }
+      val activeIds = activeOps.map { it.id }.toSet()
+      projects.filter { it.id !in activeIds }
     }
   }
   val completedTranslationsByProject =
@@ -324,9 +332,15 @@ fun HomeScreen(
           )
         }
         items(activeOps, key = { "op_${it.id}" }, contentType = { "active_op" }) { project ->
+          val projectTracks = tracksByProject[project.id].orEmpty()
+          val isTranslationOp = isProjectTranslating(project, projectTracks)
           ActiveOperationCard(
             project = project,
-            onOpen = { onOpenWorkflow(project.id) },
+            projectTracks = projectTracks,
+            isTranslationOp = isTranslationOp,
+            onOpen = {
+              if (isTranslationOp) onOpenProject(project) else onOpenWorkflow(project.id)
+            },
             onPause = { onPauseProject(project.id) },
             onResume = { onResumeProject(project.id) },
             onCancel = { cancelTarget = project },
@@ -414,9 +428,18 @@ fun HomeScreen(
   }
 
   cancelTarget?.let { target ->
+    val isTrCancel = isProjectTranslating(target, tracksByProject[target.id].orEmpty())
     SrtConfirmationDialog(
-      title = stringResource(R.string.workflow_cancel_confirm_title),
-      body = stringResource(R.string.workflow_cancel_confirm_body),
+      title =
+        stringResource(
+          if (isTrCancel) R.string.translate_cancel_confirm_title
+          else R.string.workflow_cancel_confirm_title
+        ),
+      body =
+        stringResource(
+          if (isTrCancel) R.string.translate_cancel_confirm_body
+          else R.string.workflow_cancel_confirm_body
+        ),
       confirmLabel = stringResource(R.string.action_confirm),
       cancelLabel = stringResource(R.string.action_back),
       isDestructive = true,
@@ -429,9 +452,24 @@ fun HomeScreen(
   }
 }
 
+private fun isProjectTranslating(
+  project: ProjectEntity,
+  tracks: List<TranslationTrackEntity>,
+): Boolean {
+  val state = TaskState.fromWire(project.taskState)
+  if (state.isTranslationWork) return true
+  if (project.originalSrtUri.isNullOrBlank()) return false
+  return tracks.any {
+    val ts = TrackStatus.fromWire(it.status)
+    ts == TrackStatus.TRANSLATING || ts == TrackStatus.QUEUED || ts == TrackStatus.PAUSED
+  }
+}
+
 @Composable
 private fun ActiveOperationCard(
   project: ProjectEntity,
+  projectTracks: List<TranslationTrackEntity>,
+  isTranslationOp: Boolean,
   onOpen: () -> Unit,
   onPause: () -> Unit,
   onResume: () -> Unit,
@@ -439,15 +477,33 @@ private fun ActiveOperationCard(
 ) {
   val palette = SrtTheme.palette
   val state = TaskState.fromWire(project.taskState)
+  val activeTrack =
+    projectTracks.firstOrNull { it.status == TrackStatus.TRANSLATING.wireName }
+      ?: projectTracks.firstOrNull { it.status == TrackStatus.QUEUED.wireName }
+      ?: projectTracks.firstOrNull { it.status == TrackStatus.PAUSED.wireName }
+  val queuedCount =
+    projectTracks.count {
+      it.status == TrackStatus.QUEUED.wireName && it.id != activeTrack?.id
+    }
+  val isRunning =
+    state.isActiveWork || projectTracks.any { it.status == TrackStatus.TRANSLATING.wireName }
+  val displayState =
+    when {
+      isTranslationOp && isRunning -> TaskState.TRANSLATING
+      isTranslationOp && state == TaskState.PAUSED -> TaskState.PAUSED
+      else -> state
+    }
   val pillColor =
-    when (state) {
+    when (displayState) {
       TaskState.RETRYABLE_FAILURE -> palette.error
       TaskState.PAUSED -> palette.warning
       else -> palette.accent
     }
   SrtSurfaceCard(
     borderColor = pillColor.copy(alpha = 0.65f),
-    modifier = Modifier.clickable(onClick = onOpen).testTag("active_task_card_${project.id}"),
+    modifier =
+      Modifier.clickable(onClick = onOpen)
+        .testTag(if (isTranslationOp) "active_translation_card_${project.id}" else "active_task_card_${project.id}"),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -463,10 +519,49 @@ private fun ActiveOperationCard(
         modifier = Modifier.weight(1f),
       )
       Spacer(Modifier.width(8.dp))
-      StatusPill(text = taskStateLabel(state), color = pillColor)
+      StatusPill(text = taskStateLabel(displayState), color = pillColor)
     }
 
-    if (project.totalChunks > 0) {
+    if (isTranslationOp && activeTrack != null) {
+      Spacer(Modifier.height(6.dp))
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text =
+            if (isRunning) stringResource(R.string.home_translation_ribbon_label, activeTrack.languageName)
+            else stringResource(R.string.home_translation_paused_label, activeTrack.languageName),
+          style = MaterialTheme.typography.bodySmall,
+          color = palette.accentSoft,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
+        )
+        if (queuedCount > 0) {
+          Spacer(Modifier.width(8.dp))
+          Text(
+            text = stringResource(R.string.home_translation_queued_count, queuedCount),
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.textSecondary,
+          )
+        }
+      }
+      val totalBatches = activeTrack.totalBatches.coerceAtLeast(1)
+      Spacer(Modifier.height(10.dp))
+      SegmentedProgressBar(
+        completed = activeTrack.completedBatches,
+        total = totalBatches,
+        activeIndex = if (isRunning) activeTrack.completedBatches else -1,
+      )
+      Spacer(Modifier.height(6.dp))
+      Text(
+        text = stringResource(R.string.home_batch_progress, activeTrack.completedBatches, activeTrack.totalBatches),
+        style = MaterialTheme.typography.labelMedium,
+        color = palette.textSecondary,
+      )
+    } else if (project.totalChunks > 0) {
       Spacer(Modifier.height(10.dp))
       SegmentedProgressBar(
         completed = project.completedChunks,
@@ -498,7 +593,7 @@ private fun ActiveOperationCard(
       horizontalArrangement = Arrangement.End,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      if (state.isActiveWork) {
+      if (isRunning) {
         IconButton(onClick = onPause, modifier = Modifier.testTag("task_pause_${project.id}")) {
           Icon(Icons.Rounded.Pause, contentDescription = stringResource(R.string.action_pause), tint = palette.warning)
         }

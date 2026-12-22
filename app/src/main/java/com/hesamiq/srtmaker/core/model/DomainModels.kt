@@ -32,6 +32,9 @@ enum class TaskState(val wireName: String) {
           SAVING_TRANSLATION,
         )
 
+  val isTranslationWork: Boolean
+    get() = this == TRANSLATING || this == SAVING_TRANSLATION
+
   val isResumable: Boolean
     get() = this == PAUSED || this == RETRYABLE_FAILURE
 

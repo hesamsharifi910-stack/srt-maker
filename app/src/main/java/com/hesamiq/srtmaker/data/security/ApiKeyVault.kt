@@ -19,16 +19,16 @@ import javax.crypto.spec.GCMParameterSpec
  * ordinary preferences, Room, and logs. It is NOT equivalent to a server-side secret on a rooted
  * or compromised device.
  */
-class ApiKeyVault(private val context: Context) {
+open class ApiKeyVault(private val context: Context) {
   private val keyAlias = "srt_maker_api_key_aes_v1"
   private val transformation = "AES/GCM/NoPadding"
   private val androidKeyStore = "AndroidKeyStore"
   private val vaultFile: File
     get() = File(context.noBackupFilesDir, "provider_vault.bin")
 
-  fun hasStoredKey(): Boolean = vaultFile.exists() && vaultFile.length() > 16
+  open fun hasStoredKey(): Boolean = vaultFile.exists() && vaultFile.length() > 16
 
-  fun saveKey(rawKey: String) {
+  open fun saveKey(rawKey: String) {
     val trimmed = rawKey.trim()
     require(trimmed.isNotEmpty()) { "API key must not be empty" }
     val cipher = Cipher.getInstance(transformation)
@@ -43,7 +43,7 @@ class ApiKeyVault(private val context: Context) {
     vaultFile.writeBytes(payload)
   }
 
-  fun readKey(): String? {
+  open fun readKey(): String? {
     val file = vaultFile
     if (!file.exists()) return null
     return try {

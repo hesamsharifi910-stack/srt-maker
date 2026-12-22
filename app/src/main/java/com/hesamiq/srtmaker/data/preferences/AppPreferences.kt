@@ -25,6 +25,7 @@ data class AppPrefsSnapshot(
   val apiKeyVerified: Boolean = false,
   val verifiedKeyHash: String? = null,
   val paletteId: String = "dark_blue_blue",
+  val keepScreenOn: Boolean = false,
 ) {
   val isPersian: Boolean
     get() = languageCode == "fa"
@@ -43,6 +44,7 @@ class AppPreferences(private val context: Context) {
     val API_KEY_VERIFIED = booleanPreferencesKey("api_key_verified")
     val VERIFIED_KEY_HASH = stringPreferencesKey("verified_key_hash")
     val PALETTE_ID = stringPreferencesKey("palette_id")
+    val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
   }
 
   val snapshot: Flow<AppPrefsSnapshot> =
@@ -59,11 +61,16 @@ class AppPreferences(private val context: Context) {
         apiKeyVerified = prefs[Keys.API_KEY_VERIFIED] ?: false,
         verifiedKeyHash = prefs[Keys.VERIFIED_KEY_HASH],
         paletteId = prefs[Keys.PALETTE_ID] ?: "dark_blue_blue",
+        keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
       )
     }
 
   suspend fun setPaletteId(paletteId: String) {
     context.srtMakerDataStore.edit { it[Keys.PALETTE_ID] = paletteId }
+  }
+
+  suspend fun setKeepScreenOn(enabled: Boolean) {
+    context.srtMakerDataStore.edit { it[Keys.KEEP_SCREEN_ON] = enabled }
   }
 
   suspend fun setLanguageCode(code: String) {

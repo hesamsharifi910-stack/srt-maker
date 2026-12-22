@@ -26,23 +26,26 @@
     <string name="api_status_red">تنظیم نشده</string>
     <string name="api_status_yellow">نیاز به انتخاب مدل</string>
     <string name="api_status_green">آماده</string>
-    <string name="home_import_title">انتخاب ویدیو</string>
-    <string name="home_import_subtitle">صدا به‌صورت محلی روی گوشی شما استخراج می‌شود. ویدیوی اصلی هرگز آپلود نمی‌شود.</string>
-    <string name="home_import_hint">MP4 · MKV · MOV · WEBM</string>
-    <string name="home_import_pick_button">انتخاب ویدیو</string>
+    <string name="home_import_title">انتخاب ویدیو یا صدا</string>
+    <string name="home_import_subtitle">صدا به‌صورت محلی روی گوشی آماده می‌شود. فایل‌های ویدیویی اصلی هرگز آپلود نمی‌شوند.</string>
+    <string name="home_import_hint">MP4 · MKV · MOV · MP3 · M4A · WAV · OGG · FLAC</string>
+    <string name="home_import_pick_button">انتخاب ویدیو یا صدا</string>
     <string name="home_import_needs_key">پیش از رونویسی، کلید Gemini API و مدل‌ها را تنظیم کنید.</string>
-    <string name="home_import_locked_title">انتخاب ویدیو قفل است</string>
+    <string name="home_import_locked_title">انتخاب فایل قفل است</string>
     <string name="home_import_locked_body">برای باز شدن این بخش، ابتدا کلید Gemini API را از آیکون کلید در بالا وارد و تأیید کنید.</string>
     <string name="home_active_operations">عملیات‌های فعال</string>
     <string name="home_previous_projects">پروژه‌های قبلی</string>
     <string name="home_empty_projects_title">هنوز پروژه‌ای وجود ندارد</string>
-    <string name="home_empty_projects_subtitle">یک ویدیو در بالا انتخاب کنید تا صدای آن به‌صورت محلی استخراج شده و زیرنویس UTF-8 SRT ساخته شود.</string>
+    <string name="home_empty_projects_subtitle">یک فایل ویدیویی یا صوتی در بالا انتخاب کنید تا زیرنویس UTF-8 SRT ساخته شود.</string>
     <string name="home_folder_banner_title">انتخاب پوشه کاری</string>
     <string name="home_folder_banner_body">یک پوشه قابل مشاهده (پیشنهاد: Documents/SRT MAKER) برای ذخیره فایل‌های SRT و پروژه‌ها انتخاب یا ایجاد کنید.</string>
     <string name="home_folder_pick_button">انتخاب پوشه</string>
     <string name="home_folder_access_lost">دسترسی به پوشه SRT MAKER قطع شد. لطفاً برای ذخیره فایل‌ها دوباره آن را انتخاب کنید.</string>
     <string name="home_chunk_progress">%1$d / %2$d بخش</string>
     <string name="home_batch_progress">%1$d / %2$d دسته</string>
+    <string name="home_translation_queued_count">+%1$d در صف</string>
+    <string name="home_translation_ribbon_label">در حال ترجمه: %1$s</string>
+    <string name="home_translation_paused_label">ترجمه متوقف: %1$s</string>
 
     <!-- Settings Panel -->
     <string name="info_title">تنظیمات</string>
@@ -64,6 +67,8 @@
     <string name="palette_white_gray">سفید و خاکستری</string>
     <string name="info_project_by_nine">SRT Maker, a project by Nine</string>
     <string name="info_made_with_love">Made with ❤️ for you</string>
+    <string name="settings_keep_screen_on">روشن ماندن صفحه</string>
+    <string name="settings_keep_screen_on_subtitle">جلوگیری از خاموش شدن نمایشگر هنگام استفاده از برنامه</string>
 
     <!-- API Key & Model Panel -->
     <string name="api_panel_title">کلید API و مدل‌ها</string>
@@ -163,11 +168,20 @@
     <string name="translate_batch_label">دسته %1$d</string>
     <string name="translate_done_button">باز کردن پروژه</string>
     <string name="translate_language_failed">ترجمه این زبان ناموفق بود. سایر فایل‌های ذخیره‌شده دست‌نخورده باقی می‌مانند.</string>
+    <string name="translate_cancel_confirm_title">توقف ترجمه؟</string>
+    <string name="translate_cancel_confirm_body">این کار صف ترجمه فعال را متوقف کرده و ترجمه‌های ناتمام را حذف می‌کند. فایل SRT اصلی و ترجمه‌های تکمیل‌شده سالم می‌مانند.</string>
+    <string name="track_status_queued">در صف</string>
+    <string name="track_status_translating">در حال ترجمه</string>
+    <string name="track_status_paused">متوقف</string>
+    <string name="track_status_completed">تکمیل شده</string>
+    <string name="track_status_failed">ناموفق</string>
 
     <!-- Project Details & Editor -->
     <string name="project_details_title">جزئیات پروژه</string>
     <string name="project_original_track">اصلی</string>
     <string name="project_add_translation">ترجمه</string>
+    <string name="project_translation_active_banner">ترجمه فعال: %1$s</string>
+    <string name="project_translation_view_progress">مشاهده پیشرفت</string>
     <string name="project_source_label">ویدیوی مبدأ</string>
     <string name="project_size_label">حجم</string>
     <string name="project_duration_label">مدت</string>

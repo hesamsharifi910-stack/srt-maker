@@ -348,4 +348,150 @@ class SrtEngineUnitTest {
     assertEquals(clean, requestedKeys[0])
     assertTrue(requestedUrls[1].contains("pageToken=ab%2Bc%2Fd%3De"))
   }
+
+  @Test
+  fun translationQueue_drainsMultipleRequestsAndCancelPreservesOriginalSrt() = kotlinx.coroutines.runBlocking {
+    val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+    val db =
+      androidx.room.Room.inMemoryDatabaseBuilder(
+          context,
+          com.hesamiq.srtmaker.data.local.SrtMakerDatabase::class.java,
+        )
+        .allowMainThreadQueries()
+        .build()
+    val prefs = com.hesamiq.srtmaker.data.preferences.AppPreferences(context)
+    prefs.saveModelSettings(
+      transcriptionModelId = "gemini-2.5-flash",
+      transcriptionModelLabel = "Gemini 2.5 Flash",
+      translationModelId = "gemini-2.5-flash",
+      translationModelLabel = "Gemini 2.5 Flash",
+      verified = true,
+      keyHash = "hash",
+    )
+    val vault =
+      object : com.hesamiq.srtmaker.data.security.ApiKeyVault(context) {
+        private var stored: String? = "AIzaSyFakeKeyForQueueTest123"
+        override fun hasStoredKey(): Boolean = !stored.isNullOrBlank()
+        override fun saveKey(rawKey: String) {
+          stored = rawKey
+        }
+        override fun readKey(): String? = stored
+      }
+    val storage = com.hesamiq.srtmaker.data.storage.WorkspaceStorageManager(context)
+    val extractor = com.hesamiq.srtmaker.media.LocalAudioExtractor(context)
+
+    val translatedLangs = java.util.Collections.synchronizedList(mutableListOf<String>())
+    val fakeProvider =
+      object : com.hesamiq.srtmaker.data.ai.SubtitleAiProvider {
+        override val providerName: String = "FakeGemini"
+
+        override suspend fun listAvailableModels(apiKey: String) = Result.success(emptyList<com.hesamiq.srtmaker.data.ai.DiscoveredModel>())
+
+        override suspend fun validateModels(apiKey: String, transcriptionModelId: String, translationModelId: String) =
+          Result.success(Unit)
+
+        override suspend fun transcribeAudioChunk(
+          apiKey: String,
+          request: com.hesamiq.srtmaker.data.ai.TranscriptionRequest,
+        ) = Result.failure<com.hesamiq.srtmaker.data.ai.TranscriptionResponse>(IllegalStateException("unused"))
+
+        override suspend fun translateSubtitleBatch(
+          apiKey: String,
+          request: com.hesamiq.srtmaker.data.ai.TranslationBatchRequest,
+        ): Result<com.hesamiq.srtmaker.data.ai.TranslationBatchResponse> {
+          kotlinx.coroutines.delay(150L)
+          translatedLangs.add(request.targetLanguageCode)
+          return Result.success(
+            com.hesamiq.srtmaker.data.ai.TranslationBatchResponse(
+              items =
+                request.items.map { item ->
+                  TranslationCueOutput(item.cueId, "${request.targetLanguageCode}:${item.text}")
+                },
+              rawJson = "{}",
+              requestId = "req_${request.targetLanguageCode}",
+            )
+          )
+        }
+      }
+
+    val projectId = "proj_queue_test"
+    db.projectDao().upsert(
+      com.hesamiq.srtmaker.data.local.ProjectEntity(
+        id = projectId,
+        name = "Queue Test",
+        folderName = "Queue_Test",
+        sourceVideoUri = "content://test/audio.mp3",
+        sourceFileName = "audio.mp3",
+        sourceSizeBytes = 1024L,
+        durationMs = 5_000L,
+        detectedLanguage = "English",
+        detectedLanguageCode = "en",
+        originalSrtUri = "file:///tmp/original.srt",
+        originalSrtFileName = "original.srt",
+        cueCount = 1,
+        taskState = com.hesamiq.srtmaker.core.model.TaskState.COMPLETED.wireName,
+        createdAtMs = 1L,
+        updatedAtMs = 1L,
+      )
+    )
+    db.subtitleCueDao().replaceTrackCues(
+      projectId,
+      "original",
+      listOf(
+        com.hesamiq.srtmaker.data.local.SubtitleCueEntity(
+          id = "${projectId}_orig_cue_0001",
+          projectId = projectId,
+          trackLanguageCode = "original",
+          cueId = "cue_0001",
+          sequenceNumber = 1,
+          startTimeMs = 0L,
+          endTimeMs = 2_000L,
+          text = "Hello",
+        )
+      ),
+    )
+
+    val orchestrator =
+      com.hesamiq.srtmaker.pipeline.SubtitlePipelineOrchestrator(
+        context = context,
+        database = db,
+        preferences = prefs,
+        apiKeyVault = vault,
+        storage = storage,
+        extractor = extractor,
+        aiProvider = fakeProvider,
+      )
+
+    // Enqueue Persian first, then quickly enqueue Spanish while Persian is active
+    orchestrator.startTranslationJob(projectId, listOf("fa"))
+    kotlinx.coroutines.delay(50L)
+    orchestrator.startTranslationJob(projectId, listOf("es"))
+
+    val deadline = System.currentTimeMillis() + 5_000L
+    while (System.currentTimeMillis() < deadline) {
+      val tracks = db.translationDao().getTracks(projectId)
+      if (tracks.size == 2 && tracks.all { it.status == "completed" }) break
+      kotlinx.coroutines.delay(50L)
+    }
+
+    val tracks = db.translationDao().getTracks(projectId)
+    assertEquals(2, tracks.size)
+    assertTrue("Expected both fa and es completed, got: $tracks", tracks.all { it.status == "completed" })
+    assertEquals(listOf("fa", "es"), translatedLangs)
+    assertEquals(
+      com.hesamiq.srtmaker.core.model.TaskState.COMPLETED.wireName,
+      db.projectDao().getProject(projectId)?.taskState,
+    )
+
+    // Now test translation-only cancel preserves COMPLETED project & completed tracks!
+    orchestrator.startTranslationJob(projectId, listOf("fr"))
+    kotlinx.coroutines.delay(30L)
+    orchestrator.cancelAndCleanupProject(projectId)
+    val projAfterCancel = db.projectDao().getProject(projectId)
+    assertEquals(com.hesamiq.srtmaker.core.model.TaskState.COMPLETED.wireName, projAfterCancel?.taskState)
+    val tracksAfterCancel = db.translationDao().getTracks(projectId)
+    assertTrue(tracksAfterCancel.none { it.languageCode == "fr" })
+    assertTrue(tracksAfterCancel.any { it.languageCode == "fa" && it.status == "completed" })
+    db.close()
+  }
 }

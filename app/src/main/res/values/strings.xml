@@ -26,23 +26,26 @@
     <string name="api_status_red">Not configured</string>
     <string name="api_status_yellow">Models needed</string>
     <string name="api_status_green">Ready</string>
-    <string name="home_import_title">Select Video</string>
-    <string name="home_import_subtitle">Audio is extracted locally on your device. Your original video is never uploaded.</string>
-    <string name="home_import_hint">MP4 · MKV · MOV · WEBM</string>
-    <string name="home_import_pick_button">Choose Video</string>
+    <string name="home_import_title">Select Video or Audio</string>
+    <string name="home_import_subtitle">Audio is prepared locally on your device. Original video files are never uploaded.</string>
+    <string name="home_import_hint">MP4 · MKV · MOV · MP3 · M4A · WAV · OGG · FLAC</string>
+    <string name="home_import_pick_button">Import Video or Audio</string>
     <string name="home_import_needs_key">Configure your Gemini API key and models before transcribing.</string>
     <string name="home_import_locked_title">Import Locked</string>
-    <string name="home_import_locked_body">Enter and verify your Gemini API key using the key icon at the top right to unlock video selection.</string>
+    <string name="home_import_locked_body">Enter and verify your Gemini API key using the key icon at the top right to unlock video and audio selection.</string>
     <string name="home_active_operations">Active Operations</string>
     <string name="home_previous_projects">Previous Projects</string>
     <string name="home_empty_projects_title">No projects yet</string>
-    <string name="home_empty_projects_subtitle">Choose a video above to extract its audio locally and create validated UTF-8 SRT subtitles.</string>
+    <string name="home_empty_projects_subtitle">Import a video or audio file above to create validated UTF-8 SRT subtitles.</string>
     <string name="home_folder_banner_title">Choose Workspace Folder</string>
     <string name="home_folder_banner_body">Select or create a visible folder (recommended: Documents/SRT MAKER) where your SRT files and project data will be saved.</string>
     <string name="home_folder_pick_button">Select Folder</string>
     <string name="home_folder_access_lost">Access to the selected SRT MAKER folder was lost. Please select it again to continue saving files.</string>
     <string name="home_chunk_progress">%1$d / %2$d chunks</string>
     <string name="home_batch_progress">%1$d / %2$d batches</string>
+    <string name="home_translation_queued_count">+%1$d queued</string>
+    <string name="home_translation_ribbon_label">Translating: %1$s</string>
+    <string name="home_translation_paused_label">Translation paused: %1$s</string>
 
     <!-- Settings Panel -->
     <string name="info_title">Settings</string>
@@ -64,6 +67,8 @@
     <string name="palette_white_gray">White &amp; Gray</string>
     <string name="info_project_by_nine">SRT Maker, a project by Nine</string>
     <string name="info_made_with_love">Made with ❤️ for you</string>
+    <string name="settings_keep_screen_on">Keep Screen On</string>
+    <string name="settings_keep_screen_on_subtitle">Prevent the display from turning off while inside the app</string>
 
     <!-- API Key & Model Panel -->
     <string name="api_panel_title">API Key &amp; Models</string>
@@ -163,11 +168,20 @@
     <string name="translate_batch_label">Batch %1$d</string>
     <string name="translate_done_button">Open Project</string>
     <string name="translate_language_failed">Translation failed for this language. Other saved files are unaffected.</string>
+    <string name="translate_cancel_confirm_title">Stop Translation?</string>
+    <string name="translate_cancel_confirm_body">This will stop the active translation queue and remove unfinished tracks. Your original SRT and completed translations will remain safe.</string>
+    <string name="track_status_queued">Queued</string>
+    <string name="track_status_translating">Translating</string>
+    <string name="track_status_paused">Paused</string>
+    <string name="track_status_completed">Completed</string>
+    <string name="track_status_failed">Failed</string>
 
     <!-- Project Details & Editor -->
     <string name="project_details_title">Project Details</string>
     <string name="project_original_track">Original</string>
     <string name="project_add_translation">Translate</string>
+    <string name="project_translation_active_banner">Translation active: %1$s</string>
+    <string name="project_translation_view_progress">View Progress</string>
     <string name="project_source_label">Source Video</string>
     <string name="project_size_label">Size</string>
     <string name="project_duration_label">Duration</string>

@@ -58,9 +58,11 @@ import androidx.compose.ui.unit.dp
 import com.hesamiq.srtmaker.R
 import com.hesamiq.srtmaker.core.engine.SubtitleTime
 import com.hesamiq.srtmaker.core.model.SupportedLanguages
+import com.hesamiq.srtmaker.core.model.TrackStatus
 import com.hesamiq.srtmaker.data.local.ProjectEntity
 import com.hesamiq.srtmaker.data.local.SubtitleCueEntity
 import com.hesamiq.srtmaker.data.local.TranslationTrackEntity
+import com.hesamiq.srtmaker.ui.components.SegmentedProgressBar
 import com.hesamiq.srtmaker.ui.components.SrtSurfaceCard
 import com.hesamiq.srtmaker.ui.theme.SrtTheme
 
@@ -73,6 +75,7 @@ fun ProjectDetailsScreen(
   onSelectTrack: (String) -> Unit,
   onBack: () -> Unit,
   onAddTranslation: () -> Unit,
+  onOpenTranslationProgress: () -> Unit,
   onShareTrack: (String) -> Unit,
   onExportTrack: (String) -> Unit,
   onSaveEditedCue: (
@@ -93,6 +96,12 @@ fun ProjectDetailsScreen(
     }
   val completedTracks =
     remember(tracks) { tracks.filter { it.status == "completed" } }
+  val activeTranslationTrack =
+    remember(tracks) {
+      tracks.firstOrNull { it.status == TrackStatus.TRANSLATING.wireName }
+        ?: tracks.firstOrNull { it.status == TrackStatus.QUEUED.wireName }
+        ?: tracks.firstOrNull { it.status == TrackStatus.PAUSED.wireName }
+    }
   val bgBrush =
     remember(palette.bgTopGlow, palette.bgDeep) {
       Brush.verticalGradient(listOf(palette.bgTopGlow, palette.bgDeep, palette.bgDeep))
@@ -179,6 +188,52 @@ fun ProjectDetailsScreen(
               Spacer(Modifier.width(6.dp))
               Text(stringResource(R.string.project_add_translation), style = MaterialTheme.typography.labelLarge, color = palette.accent)
             }
+          }
+        }
+      }
+
+      if (activeTranslationTrack != null) {
+        val isTrackRunning = activeTranslationTrack.status != TrackStatus.PAUSED.wireName
+        Surface(
+          modifier =
+            Modifier.fillMaxWidth()
+              .padding(horizontal = 16.dp, vertical = 6.dp)
+              .clickable(onClick = onOpenTranslationProgress)
+              .testTag("details_translation_progress_banner"),
+          shape = RoundedCornerShape(14.dp),
+          color = palette.accent.copy(alpha = 0.14f),
+          border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.65f)),
+        ) {
+          Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Rounded.Translate, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                  text = stringResource(R.string.project_translation_active_banner, activeTranslationTrack.languageName),
+                  style = MaterialTheme.typography.labelLarge,
+                  color = palette.textMain,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+              Spacer(Modifier.width(8.dp))
+              Text(
+                text = stringResource(R.string.project_translation_view_progress),
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.accentSoft,
+              )
+            }
+            Spacer(Modifier.height(8.dp))
+            SegmentedProgressBar(
+              completed = activeTranslationTrack.completedBatches,
+              total = activeTranslationTrack.totalBatches.coerceAtLeast(1),
+              activeIndex = if (isTrackRunning) activeTranslationTrack.completedBatches else -1,
+            )
           }
         }
       }
